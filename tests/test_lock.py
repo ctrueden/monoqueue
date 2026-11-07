@@ -16,6 +16,7 @@ from pathlib import Path
 
 from monoqueue import Monoqueue
 from monoqueue import time as mqtime
+from monoqueue.config import Config
 from monoqueue.lock import lock, write_json
 
 # Holds the lock in another process until killed.
@@ -86,8 +87,8 @@ class TestMetadataMerge(unittest.TestCase):
             write_json({}, metadata_path)
 
             # Two UI sessions, loaded at the same time.
-            one = Monoqueue({"rules": {}})
-            two = Monoqueue({"rules": {}})
+            one = Monoqueue(Config())
+            two = Monoqueue(Config())
             one.load(items_path, metadata_path)
             two.load(items_path, metadata_path)
 

@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 from monoqueue import Monoqueue, notifications, time
+from monoqueue.config import Config
 
 
 def _notification(reason, kind, api_url, title="Something"):
@@ -82,7 +83,7 @@ class TestNotifications(unittest.TestCase):
         )
 
     def test_update_keeps_personal_reasons(self):
-        mq = Monoqueue({"rules": {}})
+        mq = Monoqueue(Config())
         with mock.patch.object(notifications, "fetch", return_value=NOTIFICATIONS):
             notifications.update(mq, {"token": "x"})
         self.assertEqual(
@@ -98,7 +99,7 @@ class TestNotifications(unittest.TestCase):
         self.assertEqual("review_requested", pr["notification"]["reason"])
 
     def test_update_reasons_config(self):
-        mq = Monoqueue({"rules": {}})
+        mq = Monoqueue(Config())
         with mock.patch.object(notifications, "fetch", return_value=NOTIFICATIONS):
             notifications.update(mq, {"token": "x", "reasons": "subscribed"})
         self.assertEqual({"https://github.com/scijava/pombast/issues/8"}, set(mq.items))
@@ -120,7 +121,7 @@ class TestNotifications(unittest.TestCase):
                     issue: {"state": "closed", "assignees": [], "reviewers": []},
                 },
             )
-            mq = Monoqueue({"rules": {}})
+            mq = Monoqueue(Config())
             with mock.patch.object(notifications, "fetch", return_value=NOTIFICATIONS):
                 notifications.update(mq, {"token": "x"})
             self.assertEqual(kept, pr in mq.items, (state, reviewers))
@@ -184,7 +185,7 @@ class TestSubjects(unittest.TestCase):
 
 class TestStatus(unittest.TestCase):
     def test_summary_and_status_file(self):
-        mq = Monoqueue({"rules": {}})
+        mq = Monoqueue(Config())
         soon = time.string(time.days_later(0.5))
         mq.put("https://example.com/due-soon", {"title": "Soon", "due": soon})
         mq.put(

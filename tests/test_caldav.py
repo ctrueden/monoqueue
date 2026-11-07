@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 from monoqueue import Monoqueue, caldav
+from monoqueue.config import Config
 
 BASE = "https://cloud.example.org/remote.php/dav/"
 HOME = "/remote.php/dav/calendars/curtis/"
@@ -188,7 +189,7 @@ class TestCalDAV(unittest.TestCase):
         self.assertEqual("NEEDS-ACTION", cert["status"])
 
     def test_update(self):
-        mq = Monoqueue({"rules": {}})
+        mq = Monoqueue(Config())
         caldav.update(
             mq,
             {"url": BASE, "username": "curtis", "password": "secret", "lists": "Work"},
@@ -217,7 +218,7 @@ class TestCalDAV(unittest.TestCase):
         self.assertIn("seconds_until_due", item)
 
     def test_link_template(self):
-        mq = Monoqueue({"rules": {}})
+        mq = Monoqueue(Config())
         caldav.update(
             mq,
             {

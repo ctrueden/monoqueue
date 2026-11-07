@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 from monoqueue import Monoqueue, imap
+from monoqueue.config import Config
 
 
 def _message(
@@ -177,7 +178,7 @@ CONFIG = {
 
 class TestIMAP(unittest.TestCase):
     def update(self, conn=None):
-        mq = Monoqueue({"rules": {}})
+        mq = Monoqueue(Config())
         with mock.patch.object(imap, "connect", return_value=conn or FakeIMAP()):
             imap.update(mq, CONFIG)
         return mq

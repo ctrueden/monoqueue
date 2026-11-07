@@ -367,8 +367,7 @@ value; -N and /N never go below 1.
 To check: `mq info <url>` shows an item's rank, score, and data, and `mq ls`
 ranks everything (rank, score, URL, title). Save `mq ls` before changing the
 rules, to compare after. Changes take effect when the file is saved. Do not
-read the other files in {rules_path.parent if rules_path else "the config"}:
-they may hold secrets.
+read secrets.conf{f" in {rules_path.parent}" if rules_path else ""}: it holds secrets.
 
 {describe_score(mq, url)}
 """

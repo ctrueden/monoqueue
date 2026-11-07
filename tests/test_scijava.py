@@ -10,6 +10,7 @@ import unittest
 from unittest import mock
 
 from monoqueue import Monoqueue, scijava, time
+from monoqueue.config import Config
 
 PR = "https://github.com/scifio/scifio/pull/523"
 ISSUE = "https://github.com/scifio/scifio/issues/1"
@@ -82,7 +83,7 @@ class TestSciJava(unittest.TestCase):
         )
 
     def test_default_include_does_not_flood(self):
-        mq = Monoqueue({"rules": {}})
+        mq = Monoqueue(Config())
         mq.put(ISSUE, {"title": "Use plugins", "issue": {}})
         _update(mq, _team(time.string(time.now())))
 
@@ -93,12 +94,12 @@ class TestSciJava(unittest.TestCase):
         )
 
     def test_include_config(self):
-        mq = Monoqueue({"rules": {}})
+        mq = Monoqueue(Config())
         _update(mq, _team(time.string(time.now())), include="support_issues")
         self.assertEqual({ISSUE, OTHER_ISSUE}, set(mq.items))
 
     def test_stale_data_becomes_item(self):
-        mq = Monoqueue({"rules": {}})
+        mq = Monoqueue(Config())
         _update(mq, _team("2026-09-17 09:44 UTC"))
         stale = mq.item(scijava.STATUS_WORKFLOW_URL)
         self.assertIsNotNone(stale)
@@ -106,7 +107,7 @@ class TestSciJava(unittest.TestCase):
         self.assertEqual(["stale_status"], stale["scijava"]["roles"])
 
     def test_fresh_data_no_stale_item(self):
-        mq = Monoqueue({"rules": {}})
+        mq = Monoqueue(Config())
         _update(mq, _team(time.string(time.now())))
         self.assertIsNone(mq.item(scijava.STATUS_WORKFLOW_URL))
 

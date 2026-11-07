@@ -14,7 +14,7 @@ import subprocess
 import sys
 from pprint import pprint
 
-from . import Monoqueue, agent, config, promote, ui
+from . import Monoqueue, agent, promote, ui
 from .lock import lock
 from .log import log, setup_logging
 
@@ -173,18 +173,6 @@ def cmd_tune(*args):
     return subprocess.run(command, cwd=cwd, check=False).returncode
 
 
-def cmd_migrate_config(*args):
-    sources_dir = Monoqueue._DEFAULT_SOURCES_DIR
-    config.migrate(sources_dir=sources_dir)
-    print(
-        f"Split {config.LEGACY_PATH} into {config.CONFIG_DIR}/{{rules,sources,settings}}.conf."
-    )
-    for old, new in config.RENAMED.items():
-        print(f"Renamed source [{old}] to [{new}], if present.")
-    print(f"Once all is well, delete {config.LEGACY_PATH}, which holds secrets.")
-    return 0
-
-
 def cmd_ui(*args):
     ui.main(*args)
     return 0
@@ -233,16 +221,15 @@ def main():
 Usage: mq <command> [<args>]
 
 Valid commands:
-          info - show detailed info about action items
-          link - link an action item into another (e.g. a tab into an issue)
-            ls - list action items by impact score
-migrate-config - split ~/.config/monoqueue.conf into ~/.config/monoqueue/*.conf
-       promote - create a GitHub issue for an action item, and link it in
-        triage - have an agent estimate action items' size and next action
-          tune - adjust the rules with an agent, from a misprioritized item
-            ui - launch the interactive monoqueue user interface
-            up - update action item data from linked sources (all, or those given);
-                 waits up to 600 seconds for another update to finish (--wait N)
+   info - show detailed info about action items
+   link - link an action item into another (e.g. a tab into an issue)
+     ls - list action items by impact score
+promote - create a GitHub issue for an action item, and link it in
+ triage - have an agent estimate action items' size and next action
+   tune - adjust the rules with an agent, from a misprioritized item
+     ui - launch the interactive monoqueue user interface
+     up - update action item data from linked sources (all, or those given);
+          waits up to 600 seconds for another update to finish (--wait N)
 """
 
     args = sys.argv[1:]
@@ -259,8 +246,6 @@ migrate-config - split ~/.config/monoqueue.conf into ~/.config/monoqueue/*.conf
         return cmd_link(*args)
     if command == "ls":
         return cmd_ls(*args)
-    if command == "migrate-config":
-        return cmd_migrate_config(*args)
     if command == "promote":
         return cmd_promote(*args)
     if command == "triage":

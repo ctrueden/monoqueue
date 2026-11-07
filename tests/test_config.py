@@ -10,52 +10,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from monoqueue import Monoqueue, config
+from monoqueue import Monoqueue
 from monoqueue.config import Config
-
-LEGACY = """\
-[rules]
-# Rules run in order.
-rule01 = bookmark -> +20: action bookmark  # A comment.
-rule02 = tabs     -> +3: open in a tab
-
-[firefox]
-folder = ACTION
-
-[github]
-token = secret
-query = state:open+user:me
-
-[scijava]
-dev_id = me
-
-[agent]
-command = claude
-# About me, for agents.
-about = I maintain
-  some software.
-model = sonnet
-code_dir = ~/code
-
-[promote]
-repo = me/tasks
-"""
+from monoqueue.log import log
 
 
 class TestConfig(unittest.TestCase):
-    def test_legacy(self):
-        c = Config.legacy(
-            {
-                "rules": {"rule1": "a -> +1: a", "other": "ignored"},
-                "github": {"query": "q"},
-                "agent": {"model": "sonnet"},
-                "scoring": {},
-            }
-        )
-        self.assertEqual([("a", "+1: a")], c.rule_list())
-        self.assertEqual(["github"], list(c.sources))
-        self.assertEqual({"model": "sonnet"}, c.section("agent"))
-
     def test_rule_groups_run_in_order(self):
         c = Config(
             rules={
@@ -87,50 +47,45 @@ class TestConfig(unittest.TestCase):
         )
         self.assertEqual("sonnet", c.action("work")["model"])
 
-    def test_migrate(self):
+    def test_load(self):
         with tempfile.TemporaryDirectory() as tmp:
-            tmp = Path(tmp)
-            legacy = tmp / "monoqueue.conf"
-            legacy.write_text(LEGACY)
-            sources_dir = tmp / "sources"
-            sources_dir.mkdir()
-            (sources_dir / "firefox.json").write_text("{}")
-            config_dir = tmp / "monoqueue"
-            config.migrate(legacy, config_dir, sources_dir)
+            config_dir = Path(tmp)
+            (config_dir / "rules.conf").write_text(
+                "[tabs]\nopen = tabs -> +3: open in a tab  # A comment.\n"
+            )
+            (config_dir / "sources.conf").write_text(
+                "[forum.example.com]\nhandler = discourse\nquery = #dev\n\n[tabs]\n"
+            )
+            (config_dir / "settings.conf").write_text("[promote]\nrepo = me/tasks\n")
+            secrets = config_dir / "secrets.conf"
+            secrets.write_text(
+                "[forum.example.com]\nkey = secret\n\n[nowhere]\nkey = lost\n"
+            )
+            secrets.chmod(0o600)
 
-            rules = (config_dir / "rules.conf").read_text()
-            self.assertIn("# Rules run in order.", rules)
-            settings = (config_dir / "settings.conf").read_text()
-            self.assertTrue(
-                settings.startswith(
-                    "[general]\n# About me, for agents.\nabout = I maintain\n  some software.\n"
-                )
-            )
-            self.assertIn(
-                "code_dir = ~/code\n\n[agent]\ncommand = claude\nmodel = sonnet\n",
-                settings,
-            )
-            self.assertIn(
-                "ACTION\n\n[github]", (config_dir / "sources.conf").read_text()
-            )
-            sources = (config_dir / "sources.conf").read_text()
-            self.assertIn("[bookmarks]\nfolder = ACTION", sources)
-            self.assertIn("[scijava-team]", sources)
-            self.assertNotIn("secret", rules + settings)
+            with self.assertLogs(log, "WARNING") as logs:
+                c = Config.load(config_dir)
+            self.assertEqual(1, len(logs.output))
+            self.assertIn("no source [nowhere]", logs.output[0])
+            self.assertEqual([("tabs", "+3: open in a tab")], c.rule_list())
             self.assertEqual(
-                0o600, (config_dir / "sources.conf").stat().st_mode & 0o777
+                {"handler": "discourse", "query": "#dev", "key": "secret"},
+                c.sources["forum.example.com"],
             )
-            self.assertTrue((sources_dir / "bookmarks.json").exists())
-
-            c = Config.load(config_dir)
-            self.assertEqual(["bookmarks", "github", "scijava-team"], list(c.sources))
-            self.assertEqual("+20: action bookmark", c.rule_list()[0][1])
-            self.assertEqual("I maintain\nsome software.", c.action("promote")["about"])
+            self.assertEqual(["forum.example.com", "tabs"], list(c.sources))
             self.assertEqual("me/tasks", c.action("promote")["repo"])
             self.assertEqual(config_dir / "rules.conf", c.rules_path)
 
-            with self.assertRaises(FileExistsError):
-                config.migrate(legacy, config_dir)
+            secrets.chmod(0o644)
+            with self.assertLogs(log, "WARNING") as logs:
+                Config.load(config_dir)
+            self.assertIn("chmod 600", logs.output[0])
+
+    def test_load_without_secrets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config_dir = Path(tmp)
+            (config_dir / "sources.conf").write_text("[tabs]\n")
+            self.assertEqual({"tabs": {}}, Config.load(config_dir).sources)
 
     def test_reload_rules(self):
         mq = Monoqueue(Config(rules={"g": {"r": "tabs -> +3: tab"}}))

@@ -59,16 +59,15 @@ uv tool install --reinstall-package monoqueue --with-editable monoqueue monoqueu
 
 ## Configuration
 
-Monoqueue reads three files in `~/.config/monoqueue/`:
+Monoqueue reads four files in `~/.config/monoqueue/`:
 
 * `rules.conf`: the [rules](#rules) scoring your action items.
-* `sources.conf`: the [sources](#sources) of your action items, with their
-  API keys and passwords, so keep it private.
+* `sources.conf`: the [sources](#sources) of your action items.
 * `settings.conf`: everything else, e.g. for [agents](#agents).
+* `secrets.conf`: your sources' API keys and passwords, so keep it private.
 
-Rules and settings hold no secrets, so you can share them, e.g. among
-your dotfiles. (Older versions of monoqueue used one file,
-`~/.config/monoqueue.conf`; run `mq migrate-config` to split it up.)
+All but `secrets.conf` hold no secrets, so you can share them, e.g. among
+your dotfiles.
 
 ```shell
 mkdir -p ~/.config/monoqueue
@@ -117,7 +116,6 @@ defaults to the section's name:
 folder = ACTION
 
 [github]
-token = <your-github-api-token>
 query = is:open+org:my-favorite-org+org:my-other-favorite-org+repo:a-repo-I-manage
 
 [tabs]
@@ -131,14 +129,24 @@ dev_id = <your-scijava-developer-id>
 [forum.example.com]
 handler = discourse
 username = <your-discourse-username-on-forum.example.com>
-key = <discourse-api-key-for-forum.example.com>
 query = #a-category-to-search tags:foo,bar,stuff status:open status:unsolved
+```
+
+Each section of `secrets.conf` holds the secrets of the source with the
+same name, as if they were in `sources.conf`:
+
+```ini
+[github]
+token = <your-github-api-token>
+
+[forum.example.com]
+key = <discourse-api-key-for-forum.example.com>
 ```
 
 Then protect your secrets:
 
 ```shell
-chmod 600 ~/.config/monoqueue/sources.conf
+chmod 600 ~/.config/monoqueue/secrets.conf
 ```
 
 A `#` after whitespace begins a comment, anywhere on a line.
@@ -231,8 +239,10 @@ CalDAV server, such as Nextcloud, Fastmail, iCloud or Radicale:
 handler = caldav
 url = https://cloud.example.org/remote.php/dav
 username = <your-username>
-password = <an-app-password>
 ```
+
+with `password = <an-app-password>` in its `[nextcloud]` section of
+`secrets.conf`.
 
 Options:
 - `lists`: names of task lists to include, comma-separated (default: all).
@@ -264,11 +274,12 @@ configured mailboxes of an IMAP server, such as Dovecot or Fastmail:
 handler = imap
 host = mail.example.org
 username = <your-username>
-password = <your-password>
 mailboxes = INBOX
 search = FLAGGED
 link = https://mail.example.org/?_task=mail&_action=show&_mbox={mailbox}&_uid={uid}
 ```
+
+with `password = <your-password>` in its `[mail]` section of `secrets.conf`.
 
 Options:
 - `mailboxes`: names of mailboxes to read, comma-separated (default `INBOX`).
@@ -365,7 +376,7 @@ How to make a personal access token:
 - Scope: repo (Full control of private repositories)
 - Click green "Generate token" button
 - Copy the resulting token to your clipboard
-- Paste it into `~/.config/monoqueue/sources.conf`
+- Paste it into `~/.config/monoqueue/secrets.conf`
   as a `token = <your-token>` pair in a `[github]` section.
 
 For performance across multiple invocations, GitHub content is cached beneath
@@ -384,9 +395,10 @@ How to make a Discourse API key:
 - Scope: Read-only
 - Click the blue "Save" button
 - Copy the resulting key to your clipboard
-- Paste it into `~/.config/monoqueue/sources.conf`
-  as a `key = <your-api-key>` pair in the relevant Discourse section.
-- Also add a `username = <your-username>` pair to that same section.
+- Paste it into `~/.config/monoqueue/secrets.conf`
+  as a `key = <your-api-key>` pair in a section named for the Discourse source.
+- Also add a `username = <your-username>` pair to that source's section of
+  `sources.conf`.
 
 ## Usage
 
@@ -402,7 +414,6 @@ Command          | Description
 `mq promote <url>` | Create a GitHub issue for an item, and link the item into it.
 `mq link <url> <target>` | Link an item into another, e.g. a tab into an existing issue.
 `mq tune <url> [--edit]` | Adjust the rules with an agent, from a misprioritized item.
-`mq migrate-config` | Split an old `~/.config/monoqueue.conf` into `~/.config/monoqueue/`.
 
 In `mq ui`, press `T` to triage the current item in the background, `A` to
 work on it with an agent (`Shift+A` to edit the agent's prompt first), `R` to

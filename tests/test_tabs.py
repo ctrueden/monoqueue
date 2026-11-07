@@ -16,6 +16,7 @@ from unittest import mock
 import lz4.block
 
 from monoqueue import Monoqueue, firefox
+from monoqueue.config import Config
 
 ISSUE = "https://github.com/scijava/pombast/issues/7"
 POST = "https://forum.image.sc/t/biaflows-online-token-error/76067/4"
@@ -148,7 +149,7 @@ class TestTabs(unittest.TestCase):
         cx.commit()
         cx.close()
 
-        mq = Monoqueue({"rules": {}})
+        mq = Monoqueue(Config())
         mq.put(ISSUE, {"title": "GitHub title", "issue": {}})
         firefox.update_tabs(
             mq,
@@ -169,7 +170,7 @@ class TestTabs(unittest.TestCase):
         self.assertIn("seconds_since_tab_access", item)
 
     def test_update_tabs_skips_dormant_devices(self):
-        mq = Monoqueue({"rules": {}})
+        mq = Monoqueue(Config())
         firefox.update_tabs(mq, {"max_device_age_days": "0"})
         self.assertEqual({}, mq.items)
 

@@ -14,10 +14,11 @@ from pathlib import Path
 from unittest import mock
 
 from monoqueue import HANDLERS, Monoqueue, read_config, time
+from monoqueue.config import Config
 
 
 def _mq(**sections):
-    return Monoqueue({"rules": {}, **sections})
+    return Monoqueue(Config(sources=sections))
 
 
 class TestMonoqueue(unittest.TestCase):
@@ -52,12 +53,14 @@ class TestMonoqueue(unittest.TestCase):
 
     def test_score_rounds_computed_values(self):
         mq = Monoqueue(
-            {
-                "rules": {
-                    "rule1": "(10 if n > 10 else n / 3) -> +X: capped",
-                    "rule2": "n -> +X: raw",
+            Config(
+                rules={
+                    "g": {
+                        "rule1": "(10 if n > 10 else n / 3) -> +X: capped",
+                        "rule2": "n -> +X: raw",
+                    }
                 }
-            }
+            )
         )
         mq.put("https://example.com/a", {"n": 4})
         mq.put("https://example.com/b", {"n": 30})
@@ -165,7 +168,7 @@ class TestUpdate(unittest.TestCase):
         mq.put("https://example.com/c", {"title": "C", "gamma": True}, weak=True)
 
     def _mq(self):
-        mq = Monoqueue({"rules": {}, "alpha": {}, "beta": {}, "gamma": {}})
+        mq = Monoqueue(Config(sources={"alpha": {}, "beta": {}, "gamma": {}}))
         mq.sources_dir = Path(self._tmp.name)
         return mq
 
@@ -220,7 +223,7 @@ class TestUpdate(unittest.TestCase):
         )
 
     def test_unknown_handler_is_a_failing_source(self):
-        mq = Monoqueue({"rules": {}, "bogus": {}})
+        mq = Monoqueue(Config(sources={"bogus": {}}))
         mq.sources_dir = Path(self._tmp.name)
         mq.update()
         self.assertIn(

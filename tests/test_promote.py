@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from monoqueue import Monoqueue, agent, promote
+from monoqueue.config import Config
 
 TAB = "https://example.com/an-article"
 ISSUE = "https://github.com/ctrueden/tasks/issues/7"
@@ -20,7 +21,7 @@ ISSUE = "https://github.com/ctrueden/tasks/issues/7"
 
 class TestLink(unittest.TestCase):
     def setUp(self):
-        self.mq = Monoqueue({"rules": {"rule1": "tabs -> +5: open in a tab"}})
+        self.mq = Monoqueue(Config(rules={"g": {"rule1": "tabs -> +5: open in a tab"}}))
         self.mq.put(
             TAB,
             {"title": "An article", "tabs": [{"device": "odo"}], "sources": ["tabs"]},
@@ -64,7 +65,7 @@ class TestLink(unittest.TestCase):
             self.mq.save(items_path=None, metadata_path=metadata)
 
             # Sources still report the tab separately, but it is linked in.
-            mq = Monoqueue({"rules": {}})
+            mq = Monoqueue(Config())
             mq.load(items, metadata)
             self.assertEqual([ISSUE], list(mq.items))
 
@@ -90,7 +91,7 @@ class TestLink(unittest.TestCase):
 
 class TestPromote(unittest.TestCase):
     def test_candidate_repos(self):
-        mq = Monoqueue({"rules": {}})
+        mq = Monoqueue(Config())
         url = mq.put(
             "https://github.com/scijava/pombast/blob/main/README.md",
             {
@@ -108,7 +109,7 @@ class TestPromote(unittest.TestCase):
         self.assertEqual([], promote.candidate_repos(mq, TAB))
 
     def test_check_promotable(self):
-        mq = Monoqueue({"rules": {}})
+        mq = Monoqueue(Config())
         with self.assertRaises(ValueError):
             promote.check_promotable(mq, ISSUE)
         with self.assertRaises(ValueError):
@@ -122,7 +123,7 @@ class TestPromote(unittest.TestCase):
             promote.parse_draft("title: No repo\n\nBody")
 
     def test_draft_links_original(self):
-        mq = Monoqueue({"rules": {}})
+        mq = Monoqueue(Config())
         mq.put(TAB, {"title": "An article"})
         drafted = {
             "repo": "ctrueden/tasks",
@@ -137,7 +138,7 @@ class TestPromote(unittest.TestCase):
         self.assertEqual("Because", mq.metadata(TAB)["note"])
 
     def test_create(self):
-        mq = Monoqueue({"rules": {}})
+        mq = Monoqueue(Config())
         mq.put(TAB, {"title": "An article"})
         mq._score()
         result = mock.Mock(returncode=0, stdout=ISSUE + "\n")
@@ -165,7 +166,7 @@ class TestAgent(unittest.TestCase):
         self.assertIsNone(agent.github_repo(TAB))
 
     def test_command_and_args(self):
-        mq = Monoqueue({"rules": {}})
+        mq = Monoqueue(Config())
         config = {
             "command": "env FOO=1 claude",
             "args": "--dangerously-skip-permissions",
@@ -211,8 +212,6 @@ class TestAgent(unittest.TestCase):
             self.assertFalse(Path(args[4]).exists())
 
     def test_tune_command(self):
-        from monoqueue.config import Config
-
         mq = Monoqueue(
             Config(
                 rules={"g": {"tab": "tabs -> +3: open in a tab"}},
@@ -241,7 +240,9 @@ class TestAgent(unittest.TestCase):
         self.assertNotIn("x" * 501, prompt)  # Long values are shortened.
 
     def test_triage_stores_result(self):
-        mq = Monoqueue({"rules": {"rule1": 'meta/triage/size == "S" -> +5: quick win'}})
+        mq = Monoqueue(
+            Config(rules={"g": {"rule1": 'meta/triage/size == "S" -> +5: quick win'}})
+        )
         mq.put(TAB, {"title": "An article"})
         result = {
             "summary": "An article.",

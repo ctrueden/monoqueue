@@ -112,14 +112,9 @@ class Monoqueue:
     def __init__(self, config=None):
         """
         :param config:
-            The Config to use, or a dict of sections in the form of an old
-            monoqueue.conf; by default, the user's configuration.
+            The Config to use; by default, the user's configuration.
         """
-        if config is None:
-            config = Config.load()
-        elif not isinstance(config, Config):
-            config = Config.legacy(config)
-        self.config = config
+        self.config = config = config or Config.load()
         self.items = {}
         self._impact = {}
         self._metadata = {}
