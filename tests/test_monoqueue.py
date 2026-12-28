@@ -6,14 +6,16 @@
 # test_monoqueue.py
 # ------------------------------------------------------------------------
 
+import contextlib
 import datetime
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from monoqueue import HANDLERS, Monoqueue, read_config, time
+from monoqueue import HANDLERS, Monoqueue, cli, read_config, time
 from monoqueue.config import Config
 
 
@@ -95,6 +97,30 @@ class TestMonoqueue(unittest.TestCase):
                 {"deferred_until": "x"},
                 mq.metadata("https://forum.image.sc/t/7"),
             )
+
+    def test_ls_shows_untitled_items(self):
+        # Browser tabs sometimes sync without their titles.
+        mq = _mq()
+        mq.put("https://example.com/a", {"tabs": []})
+        mq.put("https://example.com/b", {"title": None})
+        mq.put("https://example.com/c", {"title": "C"})
+        mq._score()
+        out = io.StringIO()
+        with (
+            mock.patch.object(cli, "Monoqueue", return_value=mq),
+            mock.patch.object(mq, "load"),
+            contextlib.redirect_stdout(out),
+        ):
+            self.assertEqual(0, cli.cmd_ls("example"))
+        lines = sorted(line.split(" -- ", 1)[1] for line in out.getvalue().splitlines())
+        self.assertEqual(
+            [
+                "https://example.com/a -- (untitled)",
+                "https://example.com/b -- (untitled)",
+                "https://example.com/c -- C",
+            ],
+            lines,
+        )
 
     def test_deferred_item_wakes_on_update(self):
         mq = _mq()

@@ -151,7 +151,8 @@ def update_tabs(mq, config):
             url = mq.normalize(tab["url"])
             if any(pattern.search(url) for pattern in excludes):
                 continue
-            entry = tabs.setdefault(url, {"title": tab.get("title"), "tabs": []})
+            entry = tabs.setdefault(url, {"title": None, "tabs": []})
+            entry["title"] = entry["title"] or tab.get("title")
             entry["tabs"].append(
                 {
                     "device": device,

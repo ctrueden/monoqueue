@@ -429,6 +429,13 @@ class Monoqueue:
         """
         return self.items.get(url)
 
+    def title(self, url: str) -> str:
+        """
+        Get the title to display for the given action item. Not every item
+        has one: e.g. browser tabs sometimes sync without their titles.
+        """
+        return (self.items.get(url) or {}).get("title") or "(untitled)"
+
     def open_url(self, url: str) -> str:
         """
         Get the URL that opens the given action item, e.g. in a browser:

@@ -104,7 +104,7 @@ class UI:
         self.write(self.url, (row := row + 1), c=C_URL)
         text = UI.trunc_line(self.url, curses.COLS)
         self.link = (row, (curses.COLS - len(text)) // 2, text)
-        self.write(item["title"], (row := row + 1), c=C_TITLE)
+        self.write(self.mq.title(self.url), (row := row + 1), c=C_TITLE)
 
         self.draw_divider(row := row + 1)
         self.write(f"Action item {self.index + 1} of {self.count}", (row := row + 1), 0)
@@ -378,7 +378,7 @@ class UI:
             self.message = f"Cannot promote: {e}"
             return
         with self.suspended():
-            print(f"{self.url}\n{self.mq.item(self.url).get('title')}\n")
+            print(f"{self.url}\n{self.mq.title(self.url)}\n")
             try:
                 why = input("Why do you care about this? (optional) ").strip()
                 issue_url = promote.interact(self.mq, self.url, why)

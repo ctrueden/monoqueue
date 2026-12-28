@@ -71,7 +71,7 @@ def cmd_ls(*args):
         return fragment.lower() in string.lower()
 
     def contains(url, item, arg):
-        if inlo(arg, url) or inlo(arg, item["title"]):
+        if inlo(arg, url) or inlo(arg, mq.title(url)):
             return True
         return (
             "issue" in item
@@ -90,7 +90,7 @@ def cmd_ls(*args):
             continue
 
         impact = mq.impact(url)
-        print(f"{i + 1:>{w}} [{impact.value:.1f}] -- {url} -- {item['title']}")
+        print(f"{i + 1:>{w}} [{impact.value:.1f}] -- {url} -- {mq.title(url)}")
 
     return 0
 
