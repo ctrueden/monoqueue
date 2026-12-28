@@ -69,6 +69,11 @@ Monoqueue reads four files in `~/.config/monoqueue/`:
 All but `secrets.conf` hold no secrets, so you can share them, e.g. among
 your dotfiles.
 
+Monoqueue 1.x used a single file, `~/.config/monoqueue.conf`. If you have
+one, but no `~/.config/monoqueue/` yet, monoqueue converts it for you the
+next time you run it. Comments are not carried over, so the old file is left
+in place; once you are happy with the new ones, delete it.
+
 ```shell
 mkdir -p ~/.config/monoqueue
 vi ~/.config/monoqueue/rules.conf

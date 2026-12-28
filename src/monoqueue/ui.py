@@ -21,6 +21,7 @@ import webbrowser
 from pathlib import Path
 
 from . import Monoqueue, agent, promote, time
+from .config import migrate
 
 # A nice curses tutorial can be found at:
 # https://docs.python.org/3/howto/curses.html#curses-howto
@@ -502,6 +503,9 @@ def _has_display():
 
 
 def main(*args):
+    # Note: Loading the config would do this too, but any message about it
+    # would be lost once curses controls the screen.
+    migrate()
     curses.wrapper(lambda stdscr: UI(stdscr).loop())
 
 

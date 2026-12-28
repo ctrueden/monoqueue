@@ -6,6 +6,7 @@
 # test_config.py
 # ------------------------------------------------------------------------
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,6 +14,31 @@ from pathlib import Path
 from monoqueue import Monoqueue
 from monoqueue.config import Config
 from monoqueue.log import log
+
+OLD_CONFIG = """\
+[rules]
+# A comment.
+rule01 = bookmark    -> +20: bookmark
+rule02 = issue/draft -> -2: 100%% draft
+other = ignored
+
+[scoring]
+unused = 1
+
+[firefox]
+folder = ACTION
+
+[github]
+token = secret1
+query = is:open
+  user:me
+
+[forum.example.com]
+handler = discourse
+username = me
+key = secret2
+query = #dev tags:a
+"""
 
 
 class TestConfig(unittest.TestCase):
@@ -84,6 +110,55 @@ class TestConfig(unittest.TestCase):
     def test_load_without_secrets(self):
         with tempfile.TemporaryDirectory() as tmp:
             config_dir = Path(tmp)
+            (config_dir / "sources.conf").write_text("[tabs]\n")
+            self.assertEqual({"tabs": {}}, Config.load(config_dir).sources)
+
+    def test_migrate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old_path = Path(tmp) / "monoqueue.conf"
+            old_path.write_text(OLD_CONFIG)
+            config_dir = Path(tmp) / "monoqueue"
+
+            with self.assertLogs(log, "WARNING") as logs:
+                c = Config.load(config_dir)
+            self.assertEqual(1, len(logs.output))
+            self.assertIn("Converted", logs.output[0])
+            self.assertEqual(
+                [("bookmark", "+20: bookmark"), ("issue/draft", "-2: 100% draft")],
+                c.rule_list(),
+            )
+            self.assertEqual(
+                {
+                    "firefox": {"folder": "ACTION"},
+                    "github": {"token": "secret1", "query": "is:open\nuser:me"},
+                    "forum.example.com": {
+                        "handler": "discourse",
+                        "username": "me",
+                        "key": "secret2",
+                        "query": "#dev tags:a",
+                    },
+                },
+                c.sources,
+            )
+
+            secrets = config_dir / "secrets.conf"
+            self.assertIn("secret1", secrets.read_text())
+            if os.name == "posix":
+                self.assertEqual(0o600, secrets.stat().st_mode & 0o777)
+            for name in ("rules.conf", "sources.conf"):
+                self.assertNotIn("secret", (config_dir / name).read_text())
+
+            # The old file is kept, but not converted again, nor anything left over.
+            self.assertEqual(OLD_CONFIG, old_path.read_text())
+            self.assertEqual({old_path, config_dir}, set(Path(tmp).iterdir()))
+            with self.assertNoLogs(log, "WARNING"):
+                self.assertEqual(c.sources, Config.load(config_dir).sources)
+
+    def test_migrate_keeps_existing_config(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "monoqueue.conf").write_text(OLD_CONFIG)
+            config_dir = Path(tmp) / "monoqueue"
+            config_dir.mkdir()
             (config_dir / "sources.conf").write_text("[tabs]\n")
             self.assertEqual({"tabs": {}}, Config.load(config_dir).sources)
 

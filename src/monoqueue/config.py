@@ -21,12 +21,15 @@ Monoqueue configuration, from four files in ~/.config/monoqueue:
   section named for its source, and merged into it. Keep this file private.
 
 All but secrets.conf are safe to share, e.g. as dotfiles.
+
+Monoqueue 1.x used one file, ~/.config/monoqueue.conf; see migrate.
 """
 
 from __future__ import annotations
 
 import configparser
 import re
+import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -84,6 +87,7 @@ class Config:
 
     @staticmethod
     def load(config_dir: Path = CONFIG_DIR) -> Config:
+        migrate(config_dir)
         rules_path = config_dir / "rules.conf"
         sources = _sections(read_config(config_dir / "sources.conf"))
         secrets_path = config_dir / "secrets.conf"
@@ -130,3 +134,60 @@ class Config:
             **self.section("agent"),
             **self.section(name),
         }
+
+
+def migrate(config_dir: Path = CONFIG_DIR) -> None:
+    """
+    Convert the single config file of monoqueue 1.x, if there is one beside
+    config_dir (e.g. ~/.config/monoqueue.conf), into the files of config_dir.
+    Does nothing if config_dir already exists. The old file is left alone.
+    """
+    old_path = config_dir.with_name(f"{config_dir.name}.conf")
+    if config_dir.exists() or not old_path.exists():
+        return
+
+    # Note: Values are copied raw, since reading the new files interpolates them.
+    old = configparser.RawConfigParser()
+    old.read(old_path)
+    files = {
+        name: configparser.RawConfigParser() for name in ("rules", "sources", "secrets")
+    }
+    for name in old.sections():
+        section = dict(old[name])
+        if name == "rules":
+            # Monoqueue 1.x ignored entries not named rule*.
+            files["rules"][name] = {
+                k: v for k, v in section.items() if k.startswith("rule")
+            }
+        elif name != "scoring":  # Also ignored by 1.x.
+            secrets = {k: section.pop(k) for k in ("token", "key") if k in section}
+            files["sources"][name] = section
+            if secrets:
+                files["secrets"][name] = secrets
+
+    # Fill a temporary directory, then rename it, so that a failure or another
+    # monoqueue process never leaves or sees a partial configuration.
+    with tempfile.TemporaryDirectory(
+        dir=config_dir.parent, prefix=f".{config_dir.name}-"
+    ) as tmp:
+        new_dir = Path(tmp) / config_dir.name
+        new_dir.mkdir()
+        for name, config in files.items():
+            path = new_dir / f"{name}.conf"
+            path.touch(mode=0o600 if name == "secrets" else 0o644)
+            with path.open("w") as f:
+                config.write(f)
+        try:
+            new_dir.rename(config_dir)
+        except OSError:
+            if config_dir.exists():
+                return  # Another process converted it first.
+            raise
+
+    log.warning(
+        "Converted %s, from monoqueue 1.x, into rules.conf, sources.conf, and "
+        "secrets.conf in %s. Comments were not kept, so copy over any you want; "
+        "then delete the old file, which is no longer read and may hold secrets.",
+        old_path,
+        config_dir,
+    )
