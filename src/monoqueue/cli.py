@@ -141,6 +141,28 @@ def _count(s: str) -> int:
     return n
 
 
+def cmd_read(*args):
+    parser = _parser(
+        "read",
+        "Show the full text of a page, such as a forum topic, from its source. "
+        "It need not be in the queue.",
+    )
+    parser.add_argument("url")
+    args = parser.parse_args(args)
+
+    mq = Monoqueue()
+    try:
+        text = mq.read(args.url)
+    except Exception as e:  # noqa: BLE001 - whatever the source's reader raises
+        log.error("Cannot read %s: %s", args.url, e)
+        return 1
+    if text is None:
+        log.error("No configured source can read this: %s", args.url)
+        return 2
+    print(text)
+    return 0
+
+
 def cmd_annotate(*args):
     parser = _parser(
         "annotate",
@@ -296,6 +318,9 @@ COMMANDS = {
         "link an item into another, e.g. a tab into an issue",
     ),
     "ls": Command(lambda args: cmd_ls(*args), "list action items by impact score"),
+    "read": Command(
+        lambda args: cmd_read(*args), "show the full text of e.g. a forum topic"
+    ),
     "ui": Command(lambda args: cmd_ui(*args), "launch the interactive user interface"),
     "unlink": Command(lambda args: cmd_unlink(*args), "undo a link"),
     "up": Command(

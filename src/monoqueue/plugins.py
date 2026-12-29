@@ -10,10 +10,12 @@
 Plugins, found via Python entry points, so that any installed package can
 provide them. Monoqueue's own are declared the same way, in pyproject.toml.
 
-There are two entry point groups:
+There are three entry point groups:
 
 * monoqueue.sources: functions fetching the action items of a kind of
   source, each named for the handler it provides; see source_handler.
+* monoqueue.readers: functions getting the full text of an item's page from
+  such a source, named for the same handler; see source_reader.
 * monoqueue.plugins: subclasses of Plugin, adding features to the command
   line and the user interface.
 
@@ -42,6 +44,7 @@ if TYPE_CHECKING:
     from . import Monoqueue
 
 SOURCES = "monoqueue.sources"
+READERS = "monoqueue.readers"
 PLUGINS = "monoqueue.plugins"
 
 
@@ -170,6 +173,16 @@ def source_handler(name: str) -> Callable[[Any, dict[str, str]], None]:
     if ep is None:
         raise ValueError(f"Unsupported source type: {name}")
     return ep.load()
+
+
+def source_reader(name: str) -> Callable[[str, dict[str, str]], str | None] | None:
+    """
+    Get the function that gets the full text of a page from a kind of source,
+    given its URL and the source's settings, or None if there is none. The
+    function returns None if the URL is not one of that source's.
+    """
+    ep = _find(READERS, name)
+    return ep.load() if ep else None
 
 
 def _find(group: str, name: str) -> EntryPoint | None:

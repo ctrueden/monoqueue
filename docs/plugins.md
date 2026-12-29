@@ -56,6 +56,27 @@ handler = zulip
 url = https://chat.example.org
 ```
 
+### Readers
+
+Items hold only what is useful for ranking them. For `mq read` to get the full
+text of a page, e.g. a whole conversation, declare a second function, in the
+`monoqueue.readers` group, with the same name as the source:
+
+```toml
+[project.entry-points."monoqueue.readers"]
+zulip = "my_package:read"
+```
+
+```python
+def read(url, config):
+    if not url.startswith(config["url"]):
+        return None  # Not one of ours.
+    return fetch_text(url, config["key"])
+```
+
+It gets the same `config`, and must not change anything. Take care to send
+credentials nowhere but to the source itself.
+
 ## Commands and actions
 
 A plugin is a subclass of `monoqueue.plugins.Plugin`, whose entry point is

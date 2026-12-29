@@ -25,7 +25,7 @@ from .config import Config, read_config  # noqa: F401
 from .lock import lock, write_json
 from .log import log
 from .parse import evaluate
-from .plugins import source_handler
+from .plugins import source_handler, source_reader
 
 
 def merge_item(item: dict[str, Any], data: dict[str, Any]) -> None:
@@ -402,6 +402,22 @@ class Monoqueue:
         self._apply_links()
         self._score()
         self.save_status()
+
+    def read(self, url: str) -> str | None:
+        """
+        Get the full text of a page, such as a forum topic, from the source it
+        belongs to, using that source's credentials. It need not be in the queue.
+
+        :return:
+            The text, or None if no configured source can read the URL.
+        """
+        url = self.normalize(url)
+        for section, config in self.config.sources.items():
+            reader = source_reader(config.get("handler", section))
+            text = reader(url, {**config, "source": section}) if reader else None
+            if text is not None:
+                return text
+        return None
 
     def _update_source(self, section: str, config) -> None:
         config["source"] = section

@@ -56,6 +56,9 @@ tabs = "monoqueue.sources.firefox:update_tabs"
 firefox = "monoqueue.sources.firefox:update"
 scijava = "monoqueue.sources.scijava:update"
 
+[project.entry-points."monoqueue.readers"]
+discourse = "monoqueue.sources.discourse:read"
+
 [project.urls]
 homepage = "https://github.com/ctrueden/monoqueue"
 documentation = "https://github.com/ctrueden/monoqueue/blob/main/README.md"

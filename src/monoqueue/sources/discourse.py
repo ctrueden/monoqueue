@@ -23,6 +23,7 @@ curl -i -sS -X GET -G https://forum.image.sc/search.json \
 """
 
 import json
+import re
 import time
 
 import requests
@@ -55,6 +56,27 @@ def update(mq, config):
                 "topic": topic,
             },
         )
+
+
+def read(url, config):
+    """
+    Get the text of a whole topic, given the URL of it or of one of its posts.
+    """
+    baseurl = config.get("baseurl", f"https://{config['source']}")
+    match = re.match(
+        re.escape(baseurl) + r"/t/(?:[^/?#]*[^/?#\d][^/?#]*/)?(\d+)\b", url
+    )
+    if not match:
+        return None
+
+    search = DiscourseSearch(baseurl, username=config["username"], key=config["key"])
+    pages = []
+    while True:
+        # Note: Each page has up to 100 posts. The first one past the end is empty.
+        page = search.raw(match.group(1), len(pages) + 1)
+        if not page.strip():
+            return "\n".join(pages)
+        pages.append(page)
 
 
 class DiscourseSearch:
@@ -120,6 +142,24 @@ class DiscourseSearch:
             log.warning("Cannot tell whether category %s is public: %s", category, e)
             return None
         return restricted is False
+
+    def raw(self, topic: str, page: int) -> str:
+        """
+        Get the source text of a page of a topic's posts, with their authors.
+        """
+        response = requests.get(
+            f"{self._baseurl}/raw/{topic}",
+            params={"page": page},
+            headers=self._headers(),
+            timeout=30,
+            # Otherwise, the key would be sent along to wherever it leads.
+            allow_redirects=False,
+        )
+        response.raise_for_status()
+        if response.status_code != 200:
+            raise requests.HTTPError(f"Unexpected response: {response.status_code}")
+        response.encoding = "utf-8"
+        return response.text
 
     def _headers(self) -> dict[str, str]:
         headers = {"User-Agent": "monoqueue"}

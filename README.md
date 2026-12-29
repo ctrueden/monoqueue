@@ -417,6 +417,7 @@ Command          | Description
 `mq ui`          | Launch the interactive user interface.
 `mq ls`          | List action items.
 `mq info <url>`  | Show detailed info about an action item, or all whose URLs contain some text.
+`mq read <url>`  | Show the full text of a Discourse topic, using your API key.
 `mq defer <url> <until>` | Hide an item for some days, or until a date, or until it is updated.
 `mq link <url> <target>` | Link an item into another, e.g. a tab into an existing issue.
 `mq unlink <url>` | Undo a link, given the URL that was linked into another.
@@ -460,7 +461,7 @@ quick = meta/estimate/minutes <= 15 -> +5: quick win
 ```
 
 None of these commands change anything outside of monoqueue. Those that only
-read are `ls` and `info`.
+read are `ls`, `info`, and `read`.
 
 ### Plugins
 
