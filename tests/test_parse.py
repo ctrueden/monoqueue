@@ -72,6 +72,82 @@ class TestParse(unittest.TestCase):
             ["Goofus", "Gallant"], parse.evaluate("people/name", self.data)
         )
 
+    def _check(self, cases, data=None):
+        for expr, expected in cases.items():
+            with self.subTest(expr=expr):
+                value = parse.evaluate(expr, self.data if data is None else data)
+                self.assertEqual(expected, value)
+                self.assertIs(type(expected), type(value))
+
+    def test_missing_data(self):
+        self._check(
+            {
+                "nothing": None,
+                "nothing/more/names": None,
+                "outer/nothing/more": None,
+                "nothing + 1": None,
+                "1 / nothing": None,
+                "nothing < 1": False,
+                "nothing >= 1": False,
+                "nothing == 1": False,
+                "nothing != 1": True,
+                "nothing is None": True,
+                "1 in nothing": False,
+                "1 not in nothing": True,
+                "not nothing": True,
+                "nothing or 5": 5,
+                "nothing and 5": None,
+            }
+        )
+
+    def test_slash_digs_or_divides(self):
+        data = {"n": 10, "two": 2, "s": "text", "d": {"two": "dug"}, "l": [{}, None]}
+        self._check(
+            {
+                "n / two": 5.0,
+                "n / 4": 2.5,
+                "d/two": "dug",
+                "l/two": [None, None],
+                "(n / two) / two": 2.5,
+            },
+            data,
+        )
+        # Text has no fields, nor can it be divided.
+        self.assertIsNone(parse.evaluate("s/nothing", data))
+        with self.assertRaises(TypeError):
+            parse.evaluate("s/two", data)
+
+    def test_literals(self):
+        self._check(
+            {
+                '44 in (outer/inner/innermost, "x")': True,
+                '"x" not in ["y"]': True,
+                "(1, 2) == (1, 2)": True,
+                "{1, 1}": {1},
+                '{"a": 1}/a': 1,
+                "-outer/inner/innermost if False else 3": 3,
+            }
+        )
+
+    def test_boolean_values_and_short_circuit(self):
+        self._check(
+            {
+                "0 or 7 or 1 / 0": 7,
+                "1 and 0 and 1 / 0": 0,
+                "1 and 2": 2,
+                "0 or None": None,
+                "1 > 2 > 1 / 0": False,
+                "1 if True else 1 / 0": 1,
+            }
+        )
+
+    def test_unsupported(self):
+        for expr in ("len(people)", "people[0]", "[p for p in people]", "{**outer}"):
+            with self.subTest(expr=expr), self.assertRaises(TypeError):
+                parse.evaluate(expr, self.data)
+        with self.assertRaises(SyntaxError):
+            parse.evaluate("1 +", self.data)
+
 
 if __name__ == "__main__":
     unittest.main()
