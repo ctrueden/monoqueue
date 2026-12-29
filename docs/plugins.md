@@ -108,6 +108,5 @@ enable = shout
 Built-in commands and keys cannot be replaced. When plugins want the same
 one, the first in `enable` gets it, with a warning about the others.
 
-To remember something about an item, change `mq.metadata(url)`, then call
-`mq.mark_dirty(url)` and `mq.save_metadata()`. Rules can use it, as
-`meta/<key>`.
+To remember something about an item, call `mq.annotate(url, key, value)`,
+then `mq.save_metadata()`. Rules can use it, as `meta/<key>`.

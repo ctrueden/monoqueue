@@ -33,6 +33,15 @@ quick-win = meta/triage/size in ("XS", "S")  -> +5: quick win
 waiting   = meta/triage/actor == "others"    -> /4: waiting on others
 ```
 
+Any other tool can triage items too, such as an agent you are already
+talking to, by writing the same annotation, whose fields are `summary`,
+`size`, `next_action`, and `actor` (`me`, `agent`, or `others`):
+
+```shell
+mq ls --json --limit 10 --where 'not meta/triage'
+mq annotate <url> triage '{"size": "S", "actor": "me", "next_action": "...", "summary": "..."}'
+```
+
 Working on an item with an agent opens an interactive agent session about
 it, in a new tmux window (when in tmux), within the local clone of the
 item's GitHub repository, if any. The agent looks into the item and

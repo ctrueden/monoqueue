@@ -1,0 +1,163 @@
+#
+# This is free and unencumbered software released into the public domain.
+# See the UNLICENSE file for details.
+#
+# ------------------------------------------------------------------------
+# test_cli.py
+# ------------------------------------------------------------------------
+
+import contextlib
+import datetime
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from monoqueue import Monoqueue, cli
+from monoqueue.config import Config
+from monoqueue.log import log
+
+A = "https://example.com/a"
+B = "https://example.com/b"
+C = "https://example.com/c"
+
+RULES = {"g": {"n": "n -> +X: n", "small": 'meta/triage/size == "S" -> +10: quick win'}}
+
+
+class TestCLI(unittest.TestCase):
+    """
+    Tests the commands that scripts and agents use, on a queue on disk.
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        mq = self._mq()
+        old = "2026-01-01T00:00:00Z"
+        mq.put(A, {"title": "A", "n": 1, "updated": old, "sources": ["tabs"]})
+        mq.put(B, {"title": "B", "n": 2, "updated": old})
+        mq.put(C, {"title": None, "n": 3, "updated": old})
+        mq.save_items()
+
+    def _mq(self):
+        return Monoqueue(Config(rules=RULES), Path(self._tmp.name))
+
+    def _run(self, command, *args, stdin=""):
+        out = io.StringIO()
+        with (
+            mock.patch.object(cli, "Monoqueue", side_effect=self._mq),
+            mock.patch("sys.stdin", io.StringIO(stdin)),
+            contextlib.redirect_stdout(out),
+        ):
+            code = cli.COMMANDS[command].run(list(args))
+        return code, out.getvalue()
+
+    def _ls(self, *args):
+        code, out = self._run("ls", "--json", *args)
+        self.assertEqual(0, code)
+        return json.loads(out)
+
+    def _urls(self, *args):
+        return [record["url"] for record in self._ls(*args)]
+
+    def test_ls_json(self):
+        records = self._ls()
+        self.assertEqual([C, B, A], [r["url"] for r in records])
+        self.assertEqual(
+            {
+                "rank": 3,
+                "url": A,
+                "title": "A",
+                "link": A,
+                "score": 2,
+                "active": True,
+                "sources": ["tabs"],
+                "created": None,
+                "updated": "2026-01-01T00:00:00Z",
+                "due": None,
+                "meta": {},
+            },
+            records[2],
+        )
+        self.assertEqual([], self._ls("no such item"))
+
+    def test_ls_where_and_limit(self):
+        self.assertEqual([C, B], self._urls("--where", "n > 1"))
+        self.assertEqual([C], self._urls("--where", "n > 1", "--limit", "1"))
+        self.assertEqual([], self._urls("--limit", "0"))
+        self.assertEqual([], self._urls("--where", "nonesuch/thing > 1"))
+        self.assertEqual([B], self._urls("--where", "n > 1", "/b"))
+
+    def test_ls_bad_where(self):
+        for expr in ("n >", 'n > "x"', "f(n)", "n / 0"):
+            with self.subTest(expr=expr), self.assertLogs(log, "ERROR"):
+                self.assertEqual(2, self._run("ls", "--where", expr)[0])
+
+    def test_annotate(self):
+        triage = json.dumps({"size": "S", "actor": "agent"})
+        self.assertEqual(0, self._run("annotate", A, "triage", triage)[0])
+        self.assertEqual([A], self._urls("--where", 'meta/triage/actor == "agent"'))
+        self.assertEqual([C, B], self._urls("--where", "not meta/triage"))
+        self.assertEqual([A, C, B], self._urls())  # A rule applies to it now.
+
+        self.assertEqual(0, self._run("annotate", A, "note", "-", stdin='"Hi"')[0])
+        self.assertEqual("Hi", self._mq_loaded().metadata(A)["note"])
+
+        self.assertEqual(0, self._run("annotate", A, "triage", "null")[0])
+        self.assertEqual({"note": "Hi"}, self._mq_loaded().metadata(A))
+
+    def _mq_loaded(self):
+        mq = self._mq()
+        mq.load()
+        return mq
+
+    def test_annotate_rejects(self):
+        for code, args in (
+            (1, ("https://example.com/unknown", "note", "1")),
+            (2, (A, "note", "not JSON")),
+            (2, (A, "deferred_until", '"2030-01-01"')),
+            (2, (A, "not-a-name", "1")),
+        ):
+            with self.subTest(args=args), self.assertLogs(log, "ERROR"):
+                self.assertEqual(code, self._run("annotate", *args)[0])
+        self.assertFalse(self._mq().metadata_path.exists())
+
+    def test_annotate_linked_item(self):
+        self._run("link", A, B)
+        self._run("annotate", A, "note", '"Hi"')
+        self.assertEqual("Hi", self._mq_loaded().metadata(B)["note"])
+
+    def test_defer(self):
+        self.assertEqual(0, self._run("defer", C, "3")[0])
+        self.assertEqual([B, A], self._urls())
+        (c,) = self._ls("--all", "/c")
+        self.assertEqual((None, False), (c["rank"], c["active"]))
+        self.assertIn("- [4.0]", self._run("ls", "--all")[1])
+
+        self._run("defer", C, "0")
+        self.assertEqual([C, B, A], self._urls())
+        with self.assertLogs(log, "ERROR"):
+            self.assertEqual(1, self._run("defer", "https://example.com/x", "3")[0])
+
+    def test_defer_until_date(self):
+        until = cli._until("2027-01-15")
+        self.assertEqual(datetime.datetime(2027, 1, 15).astimezone(), until)
+        with (
+            self.assertRaises(SystemExit),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            self._run("defer", A, "someday")
+
+    def test_info(self):
+        code, out = self._run("info", "--json", "/a")
+        self.assertEqual(0, code)
+        (record,) = json.loads(out)
+        self.assertEqual(["+1: n"], record["rules"])
+        self.assertEqual(1, record["item"]["n"])
+        self.assertIn("(rank 3 of 3)", self._run("info", "/a")[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

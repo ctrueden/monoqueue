@@ -231,8 +231,7 @@ Sizes: {"; ".join(f"{k} = {v}" for k, v in SIZES.items())}.
 """
     result = run(prompt, TRIAGE_SCHEMA, config)
     result["at"] = time.string(time.now())
-    mq.metadata(url)["triage"] = result
-    mq.mark_dirty(url)
+    mq.annotate(url, "triage", result)
     return result
 
 

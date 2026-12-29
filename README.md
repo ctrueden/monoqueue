@@ -413,10 +413,45 @@ Command          | Description
 `mq up`          | Fetch items from configured sources (Firefox, GitHub, Discourse, etc.).
 `mq up <source>` | Fetch items from only the given sources (e.g. `mq up tabs`).
 `mq ui`          | Launch the interactive user interface.
-`mq ls`          | List action items in plaintext.
-`mq ls --html`   | List action items as an HTML report.
+`mq ls`          | List action items.
 `mq info <url>`  | Show detailed info about an action item.
+`mq defer <url> <until>` | Hide an item for some days, or until a date, or until it is updated.
 `mq link <url> <target>` | Link an item into another, e.g. a tab into an existing issue.
+`mq annotate <url> <key> <value>` | Record something about an item, for use in rules.
+
+Run `mq <command> --help` for the options of each.
+
+### Scripting
+
+`mq ls` can filter the queue with any expression that [rules](#rules) can
+use, and output JSON:
+
+```shell
+mq ls --json --limit 20 --where 'issue/pull_request and not issue/draft'
+```
+
+The result is a list of objects, in order of rank, each with the fields
+`rank`, `url`, `title`, `link` (the URL to open), `score`, `active`,
+`sources`, `created`, `updated`, `due`, and `meta` (the item's metadata).
+Unknown ones are null, and `rank` is null for deferred items, which are
+listed only with `--all`. `mq info --json <url>` adds the `rules` that
+applied, and the `item`'s full data, which is what expressions see.
+
+`mq annotate` records any JSON value about an item, which rules and `--where`
+then see as `meta/<key>`; a value of `null` removes it. For example, to have
+a script of your own estimate items, and rank the quick ones higher:
+
+```shell
+mq ls --json --where 'not meta/estimate'
+mq annotate https://github.com/me/my-repo/issues/1 estimate '{"minutes": 10}'
+```
+
+```ini
+quick = meta/estimate/minutes <= 15 -> +5: quick win
+```
+
+None of these commands change anything outside of monoqueue. Those that only
+read are `ls` and `info`.
 
 ### Plugins
 

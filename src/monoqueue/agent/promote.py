@@ -74,8 +74,7 @@ def draft(
     """
     check_promotable(mq, url)
     if why:
-        mq.metadata(url)["note"] = why
-        mq.mark_dirty(url)
+        mq.annotate(url, "note", why)
     repos = candidate_repos(mq, url, config)
     if not repos:
         raise ValueError(

@@ -10,98 +10,217 @@
 The monoqueue command line tool.
 """
 
+import argparse
+import datetime
+import json
 import sys
 from pprint import pprint
 
-from . import Monoqueue
+from . import Monoqueue, time
 from .config import Config
 from .log import log, setup_logging
 from .plugins import Command, available, load_plugins
 
 
-def cmd_info(*args):
-    if len(args) == 0:
-        log.error("Please specify at least one term to match.")
-        return 3
+def _parser(name: str, description: str) -> argparse.ArgumentParser:
+    return argparse.ArgumentParser(prog=f"mq {name}", description=description)
 
+
+def _load() -> Monoqueue:
     mq = Monoqueue()
     mq.load()
+    return mq
+
+
+def _find(mq: Monoqueue, url: str) -> str | None:
+    """
+    Get the URL of an item in the queue, or None, with an error, if absent.
+    """
+    found = mq.resolve(url)
+    if mq.item(found) is not None:
+        return found
+    log.error("Not in the queue: %s", url)
+    return None
+
+
+def _print_json(data) -> None:
+    print(json.dumps(data, indent=2))
+
+
+def cmd_info(*args):
+    parser = _parser("info", "Show all details of action items.")
+    parser.add_argument("terms", nargs="+", metavar="term", help="part of its URL")
+    parser.add_argument("--json", action="store_true", help="output JSON")
+    args = parser.parse_args(args)
+
+    mq = _load()
     ranks = mq.ranks()
-    for url in mq.urls(active_only=False):
-        if any(arg for arg in args if arg in url):
-            metadata = mq.metadata(url)
-            impact = mq.impact(url)
-            item = mq.item(url)
+    urls = [
+        url
+        for url in mq.urls(active_only=False)
+        if any(term in url for term in args.terms)
+    ]
+    if args.json:
+        _print_json([{"rank": ranks.get(u), **mq.record(u, full=True)} for u in urls])
+        return 0
 
-            rank = f"{ranks[url]} of {len(ranks)}" if url in ranks else "inactive"
-            print(f"[{url}] (rank {rank})")
-
-            if metadata:
-                pprint(metadata)
-            else:
-                print("<No local metadata>")
-
-            if impact:
-                pprint(impact.rules)
-                print(f"Impact score: {impact.value:.1f}")
-            else:
-                print("<No computed impact>")
-
-            if item:
-                pprint(item)
-            else:
-                print("<No action item data>")
-
+    for url in urls:
+        rank = f"{ranks[url]} of {len(ranks)}" if url in ranks else "inactive"
+        print(f"[{url}] (rank {rank})")
+        pprint(mq.metadata(url) or "<No local metadata>")
+        impact = mq.impact(url)
+        pprint(impact.rules)
+        print(f"Impact score: {impact.value:.1f}")
+        pprint(mq.item(url))
     return 0
 
 
 def cmd_ls(*args):
-    html = "--html" in args
+    parser = _parser("ls", "List action items by impact score.")
+    parser.add_argument(
+        "terms",
+        nargs="*",
+        metavar="term",
+        help="text that items must contain, in their URL, title, or issue body",
+    )
+    parser.add_argument(
+        "--where",
+        metavar="expr",
+        help="an expression that must be true of items, in the language of rules, "
+        "e.g. 'issue/comments > 5'",
+    )
+    parser.add_argument(
+        "--limit", type=_count, metavar="n", help="list at most this many items"
+    )
+    parser.add_argument("--all", action="store_true", help="include deferred items")
+    parser.add_argument("--json", action="store_true", help="output JSON")
+    args = parser.parse_args(args)
 
-    if html:
-        raise RuntimeError("HTML export is not implemented yet")
+    mq = _load()
+    try:
+        urls = mq.query(
+            *args.terms, where=args.where, limit=args.limit, active_only=not args.all
+        )
+    except (SyntaxError, TypeError, ValueError, ArithmeticError) as e:
+        if args.where is None:
+            raise
+        log.error("Cannot evaluate --where: %s", e)
+        return 2
 
-    mq = Monoqueue()
-    mq.load()
     ranks = mq.ranks()
+    if args.json:
+        _print_json([{"rank": ranks.get(url), **mq.record(url)} for url in urls])
+        return 0
     w = len(str(len(ranks)))
-    for url in mq.query(*args):
-        impact = mq.impact(url)
-        print(f"{ranks[url]:>{w}} [{impact.value:.1f}] -- {url} -- {mq.title(url)}")
-
+    for url in urls:
+        rank = ranks.get(url, "-")
+        print(f"{rank:>{w}} [{mq.impact(url).value:.1f}] -- {url} -- {mq.title(url)}")
     return 0
 
 
-def cmd_link(*args):
-    if len(args) != 2:
-        log.error("Usage: mq link <url> <target-url>")
-        return 3
+def _count(s: str) -> int:
+    n = int(s)
+    if n < 0:
+        raise ValueError("Negative count")
+    return n
 
-    mq = Monoqueue()
-    mq.load()
-    print(mq.link(args[0], args[1]))
+
+def cmd_annotate(*args):
+    parser = _parser(
+        "annotate",
+        "Record something about an action item, which rules can see as meta/<key>.",
+    )
+    parser.add_argument("url")
+    parser.add_argument("key", help="what to call it, e.g. note")
+    parser.add_argument(
+        "value", help="a JSON value, '-' to read one from stdin, or null to remove it"
+    )
+    args = parser.parse_args(args)
+
+    try:
+        value = json.loads(sys.stdin.read() if args.value == "-" else args.value)
+    except ValueError as e:
+        log.error("Not a JSON value (strings need double quotes): %s", e)
+        return 2
+    mq = _load()
+    url = _find(mq, args.url)
+    if url is None:
+        return 1
+    try:
+        mq.annotate(url, args.key, value)
+    except ValueError as e:
+        log.error("%s", e)
+        return 2
+    mq.save_metadata()
+    return 0
+
+
+def cmd_defer(*args):
+    parser = _parser(
+        "defer", "Hide an action item for a while, or until something happens to it."
+    )
+    parser.add_argument("url")
+    parser.add_argument(
+        "until",
+        type=_until,
+        help="a number of days (0 to stop deferring), or a date or time, "
+        "e.g. 2027-01-15",
+    )
+    args = parser.parse_args(args)
+
+    mq = _load()
+    url = _find(mq, args.url)
+    if url is None:
+        return 1
+    mq.defer(url, args.until)
+    mq.save_metadata()
+    return 0
+
+
+def _until(s: str) -> datetime.datetime:
+    if s.isdecimal():
+        return time.days_later(int(s))
+    # Note: Unlike timestamps from sources, those typed by people are local.
+    return datetime.datetime.fromisoformat(s.replace("Z", "+00:00")).astimezone()
+
+
+def cmd_link(*args):
+    parser = _parser(
+        "link", "Link an action item into another, so that they become one item."
+    )
+    parser.add_argument("url")
+    parser.add_argument("target", help="the URL of the item to link it into")
+    args = parser.parse_args(args)
+
+    mq = _load()
+    print(mq.link(args.url, args.target))
     mq.save_metadata()
     return 0
 
 
 def cmd_ui(*args):
+    _parser("ui", "Launch the interactive user interface.").parse_args(args)
+
     # Note: Imported only when used, since curses is not available everywhere.
     from . import tui
 
-    tui.main(*args)
+    tui.main()
     return 0
 
 
-DEFAULT_UP_WAIT = 600  # 10 minutes
-
-
 def cmd_up(*args):
-    args = list(args)
-    wait = DEFAULT_UP_WAIT
-    if "--wait" in args:
-        i = args.index("--wait")
-        wait = float(args[i + 1])
-        del args[i : i + 2]
+    parser = _parser("up", "Update the queue from its sources.")
+    parser.add_argument(
+        "sources", nargs="*", metavar="source", help="sources to update (default: all)"
+    )
+    parser.add_argument(
+        "--wait",
+        type=float,
+        default=600,
+        metavar="seconds",
+        help="how long to wait for another update to finish (default: %(default)s)",
+    )
+    args = parser.parse_args(args)
 
     mq = Monoqueue()
 
@@ -109,15 +228,20 @@ def cmd_up(*args):
     mq.progress = lambda more: print(".", flush=True, end="" if more else None)
 
     try:
-        mq.update(args or None, wait=wait)
+        mq.update(args.sources or None, wait=args.wait)
     except TimeoutError:
-        log.error("Another update is still running after %g seconds; giving up.", wait)
+        log.error(
+            "Another update is still running after %g seconds; giving up.", args.wait
+        )
         return 75  # EX_TEMPFAIL
-
     return 0
 
 
 COMMANDS = {
+    "annotate": Command(
+        lambda args: cmd_annotate(*args), "record something about an item, for rules"
+    ),
+    "defer": Command(lambda args: cmd_defer(*args), "hide an item for a while"),
     "info": Command(lambda args: cmd_info(*args), "show details of action items"),
     "link": Command(
         lambda args: cmd_link(*args),

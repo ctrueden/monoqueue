@@ -492,7 +492,7 @@ def _has_display():
     return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
 
 
-def main(*args):
+def main():
     # Note: Load these first, since curses would hide any warnings about them.
     config = Config.load()
     plugins = load_plugins(config)
@@ -500,4 +500,4 @@ def main(*args):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    main()

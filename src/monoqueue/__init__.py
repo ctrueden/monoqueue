@@ -79,6 +79,10 @@ class Source:
 DATA_DIR = Path("~/.local/share/monoqueue").expanduser()
 
 
+# Metadata with a meaning of its own, changed only by defer and link.
+_MANAGED_METADATA = {"deferred_at", "deferred_until", "linked_to", "links"}
+
+
 class ImpactScore:
     def __init__(self, value, rules):
         self.value = value
@@ -273,21 +277,70 @@ class Monoqueue:
         """
         return {url: i for i, url in enumerate(self.urls(), start=1)}
 
-    def query(self, *terms: str, active_only: bool = True) -> list[str]:
+    def query(
+        self,
+        *terms: str,
+        where: str | None = None,
+        limit: int | None = None,
+        active_only: bool = True,
+    ) -> list[str]:
         """
         Get the URLs of matching action items, ordered by impact score.
 
         :param terms:
             Text that items must all contain, in any case, in their URL,
             title, or issue body.
+        :param where:
+            An expression that must be true of items, in the language of
+            rules, e.g. 'meta/triage/size == "S"'.
+        :param limit:
+            The most items to return.
         :param active_only:
             Whether to skip items that are deferred.
         """
-        return [
+        urls = [
             url
             for url in self.urls(active_only)
             if all(self._contains(url, term) for term in terms)
+            and (where is None or evaluate(where, self._info(url)))
         ]
+        return urls[:limit]
+
+    def record(self, url: str, full: bool = False) -> dict[str, Any]:
+        """
+        Get the essentials of an action item, in a form suitable for JSON.
+        The fields are always the same, with None for whatever is unknown.
+
+        :param full:
+            Whether to include the rules that applied to the item, and all
+            of its data, as found in its sources.
+        """
+        item = self.items[url]
+        impact = self.impact(url)
+        record = {
+            "url": url,
+            "title": self.title(url),
+            "link": self.open_url(url),
+            "score": impact.value if impact else None,
+            "active": self.active(url),
+            "sources": item.get("sources", []),
+            "created": item.get("created"),
+            "updated": item.get("updated"),
+            "due": item.get("due"),
+            "meta": self.metadata(url),
+        }
+        if full:
+            record["rules"] = impact.rules if impact else []
+            record["item"] = item
+        return record
+
+    def _info(self, url: str) -> dict[str, Any]:
+        """
+        Get what expressions can see: an item's data, and its metadata as
+        meta, e.g. meta/triage/size.
+        """
+        meta = self._metadata.get(url)
+        return {**self.items[url], "meta": meta} if meta else self.items[url]
 
     def _contains(self, url: str, term: str) -> bool:
         body = (self.items[url].get("issue") or {}).get("body")
@@ -516,6 +569,37 @@ class Monoqueue:
         """
         self._dirty_metadata.add(self.normalize(url))
 
+    def resolve(self, url: str) -> str:
+        """
+        Get the URL of the action item that the given URL belongs to: its
+        normalized form, or that of the item it is linked into.
+        """
+        url = self.normalize(url)
+        return self._metadata.get(url, {}).get("linked_to") or url
+
+    def annotate(self, url: str, key: str, value: Any) -> None:
+        """
+        Record something about an action item in its metadata, where rules
+        can see it as meta/<key>. Call save_metadata() to keep it.
+
+        :param key:
+            What to call it: a name usable in expressions.
+        :param value:
+            Any JSON-compatible value, or None to remove the annotation.
+        """
+        if not key.isidentifier():
+            raise ValueError(f"Not a valid name for an annotation: {key}")
+        if key in _MANAGED_METADATA:
+            raise ValueError(f"Not an annotation, but managed by monoqueue: {key}")
+        url = self.resolve(url)
+        if value is None:
+            self.metadata(url).pop(key, None)
+        else:
+            self.metadata(url)[key] = value
+        self.mark_dirty(url)
+        if url in self.items:
+            self._score_item(url)
+
     def link(self, url: str, target: str) -> str:
         """
         Link an action item into another one, e.g. a browser tab into the
@@ -674,12 +758,7 @@ class Monoqueue:
             tab_age = time.age(max(accessed, key=time.str2dt))
             item["seconds_since_tab_access"] = tab_age.total_seconds()
 
-        # NB: Rules see the item's metadata too, e.g. meta/triage/size.
-        info = item
-        meta = self._metadata.get(url)
-        if meta:
-            info = {**item, "meta": meta}
-
+        info = self._info(url)
         score_value = 1
         score_rules = []
         for expression, consequence in self.rules:
