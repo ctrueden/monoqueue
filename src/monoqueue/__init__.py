@@ -327,6 +327,7 @@ class Monoqueue:
             "created": item.get("created"),
             "updated": item.get("updated"),
             "due": item.get("due"),
+            "public": item.get("public"),
             "meta": self.metadata(url),
         }
         if full:
@@ -676,6 +677,9 @@ class Monoqueue:
         ]:
             target = self._metadata[url]["linked_to"]
             data = self.items.pop(url)
+            # Note: This is about the linked URL, not the target: e.g. a public
+            # issue linked into a private task must not make the task public.
+            data.pop("public", None)
             if target not in self.items:
                 # E.g. a new issue its source has not fetched yet.
                 self.items[target] = data

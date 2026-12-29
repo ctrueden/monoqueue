@@ -435,10 +435,15 @@ mq ls --json --limit 20 --where 'issue/pull_request and not issue/draft'
 
 The result is a list of objects, in order of rank, each with the fields
 `rank`, `url`, `title`, `link` (the URL to open), `score`, `active`,
-`sources`, `created`, `updated`, `due`, and `meta` (the item's metadata).
-Unknown ones are null, and `rank` is null for deferred items, which are
+`sources`, `created`, `updated`, `due`, `public`, and `meta` (the item's
+metadata). Unknown ones are null, and `rank` is null for deferred items, which are
 listed only with `--all`. `mq info --json <url>` adds the `rules` that
 applied, and the `item`'s full data, which is what expressions see.
+
+`public` is true if anyone could read the item's page when it was last
+updated, as is known for issues on GitHub and topics on Discourse. It says
+nothing of the item's other data: a public issue's item can also have data
+from your email, and your own notes.
 
 `mq annotate` records any JSON value about an item, which rules and `--where`
 then see as `meta/<key>`; a value of `null` removes it. With

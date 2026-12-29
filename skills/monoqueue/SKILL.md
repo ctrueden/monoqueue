@@ -18,8 +18,11 @@ each command's options.
 - **The queue is private.** It mixes public issues with personal email and
   tasks. Never put anything from the latter into an issue, comment, commit,
   web search, or other place outside this machine. GitHub items can be private
-  too, such as those of security advisories. When only some kinds of items
-  matter, select just those, e.g. `--where 'issue'`.
+  too, such as those of security advisories. `--where 'public'` selects items
+  whose page anyone can read; `public` is null when that is unknown, so treat
+  those as private. It covers only the page itself, not the item's `meta` or
+  what other sources, such as `mail`, add to it. Before mentioning an item
+  elsewhere, check that its page is still public.
 - **Reading is free; changing is not.** Use `ls` and `info` at will. Use
   `annotate`, `defer`, `link` and `unlink` only as the user asked. They change
   only monoqueue, never the items' sources, so they cannot close or finish
@@ -42,8 +45,8 @@ mq info --json 'https://github.com/fiji/fiji/issues/4' # Everything about an ite
 ```
 
 `ls` gives a list of objects with `rank`, `url`, `title`, `link` (open this
-one), `score`, `active`, `sources`, `created`, `updated`, `due`, and `meta`
-(annotations, deferrals, and links). Deferred items are left out unless you
+one), `score`, `active`, `sources`, `created`, `updated`, `due`, `public`, and
+`meta` (annotations, deferrals, and links). Deferred items are left out unless you
 pass `--all`, and have a null `rank`.
 
 `info` adds `rules`, which explain the score, and `item`, the full data. Give

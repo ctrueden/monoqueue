@@ -15,6 +15,7 @@ import json
 import shutil
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import requests
@@ -41,16 +42,72 @@ def update(mq, config):
     items = fetch_items(orgs=orgs, users=users, token=token, progress=progress)
     if mq.progress:
         mq.progress(None)
+    public = public_repos(orgs | users, token)
     for issue in items:
-        mq.put(
-            issue["html_url"],
-            {
-                "title": issue["title"],
-                "created": issue["created_at"],
-                "updated": issue["updated_at"],
-                "issue": issue,
-            },
+        data = {
+            "title": issue["title"],
+            "created": issue["created_at"],
+            "updated": issue["updated_at"],
+            "issue": issue,
+        }
+        if _repo_slug(issue).lower() in public:
+            data["public"] = True
+        mq.put(issue["html_url"], data)
+
+
+def public_repos(
+    owners, token=None, cache_dir=DEFAULT_CACHE_DIR, max_age=DEFAULT_MAX_AGE
+):
+    """
+    Get the names (owner/repo, in lower case) of the owners' public repositories.
+
+    Issues do not tell whether their repository is public. We ask for those
+    that are, not for those that are private, so that whatever goes wrong,
+    nothing private passes for public.
+    """
+    owners = sorted(owners)
+    cache = Path(cache_dir) / "public.json"
+    try:
+        cached = json.loads(cache.read_text())
+        if cached["owners"] == owners and time.time() - cached["fetched"] < max_age:
+            return set(cached["repos"])
+    except (OSError, ValueError, KeyError):
+        pass  # Missing or damaged.
+
+    try:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            lists = list(pool.map(lambda o: _owner_public_repos(o, token), owners))
+    except requests.RequestException as e:
+        log.warning("Cannot tell which repositories are public: %s", e)
+        return set()
+    repos = {repo for found in lists for repo in found}
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(
+        json.dumps({"owners": owners, "fetched": time.time(), "repos": sorted(repos)})
+    )
+    return repos
+
+
+def _owner_public_repos(owner, token):
+    headers = {"User-Agent": "monoqueue"}
+    if token:
+        headers["Authorization"] = f"token {token}"
+    url = f"https://api.github.com/users/{owner}/repos?per_page=100"
+    repos = []
+    while url:
+        resp = requests.get(url, headers=headers, timeout=30)
+        resp.raise_for_status()
+        repos.extend(
+            repo["full_name"].lower()
+            for repo in resp.json()
+            if repo.get("visibility") == "public"
         )
+        url = resp.links.get("next", {}).get("url")
+    return repos
+
+
+def _repo_slug(issue):
+    return issue["repository_url"].removeprefix("https://api.github.com/repos/")
 
 
 def gh_token():
@@ -171,8 +228,7 @@ def _write_cache(cache_dir, orgs, users, all_items, fetched_at):
     """Write per-repo JSON files and per-owner _meta.json files."""
     repo_items: dict[tuple[str, str], dict] = {}
     for item_id, item in all_items.items():
-        slug = item["repository_url"].removeprefix("https://api.github.com/repos/")
-        owner, _, repo = slug.partition("/")
+        owner, _, repo = _repo_slug(item).partition("/")
         repo_items.setdefault((owner, repo), {})[item_id] = item
 
     for owner in orgs | users:

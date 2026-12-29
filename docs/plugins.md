@@ -40,8 +40,9 @@ def update(source, config):
   it: items of several sources with the same URL become one. With `weak`,
   the data only annotates an item that another source reports.
 * Optional fields with a meaning to monoqueue are `title`, `description`,
-  `created`, `updated`, `start`, `due`, and `link` (the URL to open, if not the
-  item's own). Keep others under a key of your own, as above.
+  `created`, `updated`, `start`, `due`, `link` (the URL to open, if not the
+  item's own), and `public` (True only if anyone can read the item's page;
+  leave it out if unsure). Keep others under a key of your own, as above.
 * `source.progress` is None, or a function to call with True now and then
   during a long update, and with None at its end.
 * To fail, raise an exception. The queue keeps the source's items from its

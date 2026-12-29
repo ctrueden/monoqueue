@@ -77,6 +77,7 @@ class TestCLI(unittest.TestCase):
                 "created": None,
                 "updated": "2026-01-01T00:00:00Z",
                 "due": None,
+                "public": None,
                 "meta": {},
             },
             records[2],
@@ -134,6 +135,24 @@ class TestCLI(unittest.TestCase):
         for bad in ("[1]", "null", '"text"'):
             with self.assertLogs(log, "ERROR"):
                 self.assertEqual(2, self._run("annotate", A, "t", "--stamp", bad)[0])
+
+    def test_public(self):
+        mq = self._mq_loaded()
+        mq.items[A]["public"] = True
+        mq.items[B]["public"] = False
+        mq.save_items()
+        self.assertEqual([A], self._urls("--where", "public"))
+        self.assertEqual(
+            {A: True, B: False, C: None}, {r["url"]: r["public"] for r in self._ls()}
+        )
+
+        # A link must not make its target seem public, present or not.
+        self._run("link", A, C)
+        self.assertEqual([], self._urls("--where", "public"))
+        self._run("unlink", A)
+        self.assertEqual([A], self._urls("--where", "public"))
+        self._run("link", A, "https://example.com/new")
+        self.assertEqual([], self._urls("--where", "public"))
 
     def test_unlink(self):
         self._run("annotate", A, "note", '"From A"')

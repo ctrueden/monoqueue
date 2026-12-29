@@ -40,6 +40,10 @@ def update(mq, config):
     search._progress = mq.progress
     search.download(query)
 
+    public = {
+        category: search.is_public(category)
+        for category in {topic.get("category_id") for topic in search.topics}
+    }
     for topic in search.topics:
         mq.put(
             f"{baseurl}/t/{topic['id']}",
@@ -47,6 +51,7 @@ def update(mq, config):
                 "title": topic["title"],
                 "created": topic["created_at"],
                 "updated": topic["last_posted_at"],
+                "public": public[topic.get("category_id")],
                 "topic": topic,
             },
         )
@@ -96,16 +101,38 @@ class DiscourseSearch:
             page += 1
             time.sleep(self._delay_per_request)
 
-    def _download_page(self, url: str, query: str, page: int):
+    def is_public(self, category: int | None) -> bool | None:
+        """
+        Whether anyone can read the topics of a category, or None if unknown.
+        Private messages have no category.
+        """
+        if category is None:
+            return False
+        try:
+            response = requests.get(
+                f"{self._baseurl}/c/{category}/show.json",
+                headers=self._headers(),
+                timeout=30,
+            )
+            response.raise_for_status()
+            restricted = response.json()["category"]["read_restricted"]
+        except (requests.RequestException, KeyError) as e:
+            log.warning("Cannot tell whether category %s is public: %s", category, e)
+            return None
+        return restricted is False
+
+    def _headers(self) -> dict[str, str]:
         headers = {"User-Agent": "monoqueue"}
         if self._key:
             headers["Api-Key"] = f"{self._key}"
         if self._username:
             headers["Api-Username"] = f"{self._username}"
+        return headers
 
+    def _download_page(self, url: str, query: str, page: int):
         log.debug("Downloading %s page %d", url, page)
         params = {"q": query, "page": page}
-        response = requests.get(url, params=params, headers=headers)
+        response = requests.get(url, params=params, headers=self._headers())
         response.raise_for_status()
         result = response.json()
         if "topics" in result:
