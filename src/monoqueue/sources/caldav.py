@@ -13,6 +13,7 @@ Nextcloud, Fastmail, iCloud, or Radicale.
 Each open task becomes an action item, with fields for use in rules:
 
     due -> due date, also as seconds_until_due (negative if overdue)
+    start -> start date, also as seconds_until_start (negative once started)
     task/priority -> 1 (highest) to 9 (lowest), or 0 if undefined
     task/list -> name of the task list
     task/categories -> list of tags
@@ -100,6 +101,7 @@ def update(mq, config):
                         "updated": task["updated"],
                         "description": task["description"],
                         "due": task["due"],
+                        "start": task["start"],
                         "task": task,
                     },
                 )
@@ -146,7 +148,7 @@ def parse_todos(data):
                 "percent_complete": int(todo.get("PERCENT-COMPLETE", 0)),
                 "categories": categories,
                 "links": links,
-                "due": _timestamp(todo, "DUE"),
+                "due": _timestamp(todo, "DUE", datetime.time(23, 59, 59)),
                 "start": _timestamp(todo, "DTSTART"),
                 "created": _timestamp(todo, "CREATED") or _timestamp(todo, "DTSTAMP"),
                 "updated": _timestamp(todo, "LAST-MODIFIED")
@@ -156,14 +158,17 @@ def parse_todos(data):
     return tasks
 
 
-def _timestamp(component, name):
+def _timestamp(component, name, time_of_day=datetime.time.min):
+    """
+    Get a timestamp from an iCalendar component. An all-day date becomes the
+    given time of that day: e.g. something due then is due by its end.
+    """
     prop = component.get(name)
     if prop is None:
         return None
     value = prop.dt
     if not isinstance(value, datetime.datetime):
-        # An all-day date: due by the end of that day.
-        value = datetime.datetime.combine(value, datetime.time(23, 59, 59))
+        value = datetime.datetime.combine(value, time_of_day)
     # NB: Floating (naive) times are taken to be UTC.
     return time.string(value)
 

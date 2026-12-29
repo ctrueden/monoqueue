@@ -53,6 +53,7 @@ END:VTODO
     "renew-cert.ics": """BEGIN:VTODO
 UID:renew-cert
 SUMMARY:Renew worf certificate
+DTSTART;VALUE=DATE:20270102
 DUE;VALUE=DATE:20270104
 DTSTAMP:20261023T120000Z
 END:VTODO
@@ -186,6 +187,7 @@ class TestCalDAV(unittest.TestCase):
 
         cert = tasks["renew-cert"]
         self.assertEqual("2027-01-04T23:59:59Z", cert["due"])  # All day.
+        self.assertEqual("2027-01-02T00:00:00Z", cert["start"])
         self.assertEqual(0, cert["priority"])
         self.assertEqual("2026-10-23T12:00:00Z", cert["created"])
         self.assertEqual("NEEDS-ACTION", cert["status"])
@@ -209,6 +211,9 @@ class TestCalDAV(unittest.TestCase):
         self.assertEqual("Review appose PR", item["title"])
         self.assertEqual("2026-10-30T22:00:00Z", item["due"])
         self.assertEqual("Work", item["task"]["list"])
+        self.assertIsNone(item["start"])
+        cert = mq.item(f"https://cloud.example.org{HOME}work/renew-cert.ics")
+        self.assertEqual("2027-01-02T00:00:00Z", cert["start"])
 
         # Only the Work list was queried for tasks.
         reports = [

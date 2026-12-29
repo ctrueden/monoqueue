@@ -751,6 +751,8 @@ class Monoqueue:
             item["seconds_since_update"] = updated_age.total_seconds()
         if item.get("due"):
             item["seconds_until_due"] = -time.age(item["due"]).total_seconds()
+        if item.get("start"):
+            item["seconds_until_start"] = -time.age(item["start"]).total_seconds()
         accessed = [
             t["last_accessed"] for t in item.get("tabs", []) if t.get("last_accessed")
         ]

@@ -261,13 +261,15 @@ Options:
   Note that certificates must name their host in a subjectAltName.
 
 Completed and cancelled tasks are skipped. Rules can use `due` (and
-`seconds_until_due`, negative when overdue), plus `task/priority`
+`seconds_until_due`, negative when overdue), `start` (and
+`seconds_until_start`, negative once started), plus `task/priority`
 (1 = highest, 9 = lowest, 0 = undefined), `task/list`, `task/categories`,
 and `task/links` (URLs from the task's URL field and description):
 
 ```ini
 due-soon      = seconds_until_due < 86400 -> +50: due within a day
 high-priority = task/priority == 1        -> +20: high priority task
+not-yet       = seconds_until_start > 0   -> /20: starts later
 ```
 
 #### Email (IMAP)

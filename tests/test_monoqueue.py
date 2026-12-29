@@ -74,6 +74,19 @@ class TestMonoqueue(unittest.TestCase):
         self.assertEqual(["+1.3: capped", "+4: raw"], a.rules)
         self.assertEqual(41, mq.impact("https://example.com/b").value)
 
+    def test_score_by_start(self):
+        rules = {"g": {"later": "seconds_until_start > 0 -> /20: starts later"}}
+        mq = Monoqueue(Config(rules=rules))
+        for name, start in (
+            ("future", time.string(time.days_later(1))),
+            ("past", time.string(time.days_later(-1))),
+            ("none", None),
+        ):
+            mq.put(f"https://example.com/{name}", {"start": start})
+        mq._score()
+        applied = [url for url in mq.items if mq.impact(url).rules]
+        self.assertEqual(["https://example.com/future"], applied)
+
     def test_configured_discourse_host(self):
         mq = _mq(**{"forum.example.com": {"handler": "discourse"}})
         self.assertEqual(
