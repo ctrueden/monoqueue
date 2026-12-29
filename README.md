@@ -186,8 +186,8 @@ provide [more kinds](docs/plugins.md#sources).
 #### Firefox bookmarks
 
 The bookmarks handler scans your local Firefox installation's bookmarks, and
-creates an action item for each item within any folder whose name regex-matches
-the configured one.
+creates an action item for each item directly within any folder with exactly
+the configured name.
 
 #### Firefox tabs
 
