@@ -209,7 +209,29 @@ def cmd_link(*args):
     args = parser.parse_args(args)
 
     mq = _load()
-    print(mq.link(args.url, args.target))
+    try:
+        print(mq.link(args.url, args.target))
+    except ValueError as e:
+        log.error("%s", e)
+        return 2
+    mq.save_metadata()
+    return 0
+
+
+def cmd_unlink(*args):
+    parser = _parser("unlink", "Undo a link, so that the items are separate again.")
+    parser.add_argument("url", help="the URL that was linked into another item")
+    args = parser.parse_args(args)
+
+    mq = _load()
+    try:
+        print(mq.unlink(args.url))
+    except ValueError as e:
+        log.error("%s", e)
+        links = mq.metadata(args.url).get("links")
+        if links:
+            log.error("But these are linked into it: %s", ", ".join(links))
+        return 1
     mq.save_metadata()
     return 0
 
@@ -265,6 +287,7 @@ COMMANDS = {
     ),
     "ls": Command(lambda args: cmd_ls(*args), "list action items by impact score"),
     "ui": Command(lambda args: cmd_ui(*args), "launch the interactive user interface"),
+    "unlink": Command(lambda args: cmd_unlink(*args), "undo a link"),
     "up": Command(
         lambda args: cmd_up(*args), "update the queue from all sources, or those given"
     ),

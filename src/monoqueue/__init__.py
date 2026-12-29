@@ -611,11 +611,11 @@ class Monoqueue:
             The target's normalized URL.
         """
         url, target = self.normalize(url), self.normalize(target)
-        if url == target:
-            raise ValueError(f"Cannot link an item to itself: {url}")
         # Link to the end of any chain of links, so that items never move twice.
         while self.metadata(target).get("linked_to"):
             target = self.metadata(target)["linked_to"]
+        if url == target:
+            raise ValueError(f"Cannot link an item to itself: {url}")
         source, dest = self.metadata(url), self.metadata(target)
         source["linked_to"] = target
         links = dest.setdefault("links", [])
@@ -633,6 +633,38 @@ class Monoqueue:
         self._impact.pop(url, None)
         if target in self.items:
             self._score_item(target)
+        return target
+
+    def unlink(self, url: str) -> str:
+        """
+        Undo a link, so that the linked item is an item of its own again,
+        as saved by the last update. What the target inherited from it is
+        removed from the target, unless changed since.
+
+        :param url:
+            The URL that was linked into another, not that other one.
+        :return:
+            The URL of the item it was linked into.
+        """
+        url = self.normalize(url)
+        source = self._metadata.get(url, {})
+        if not source.get("linked_to"):
+            raise ValueError(f"Not linked into another item: {url}")
+        target = source.pop("linked_to")
+        dest = self.metadata(target)
+        dest["links"] = [link for link in dest.get("links", []) if link != url]
+        if not dest["links"]:
+            del dest["links"]
+        for key, value in source.items():
+            if key in dest and dest[key] == value:
+                del dest[key]
+        self.mark_dirty(url)
+        self.mark_dirty(target)
+
+        # The items in memory are merged already, but those on disk are not.
+        self.items = self._load(self.items_path)
+        self._apply_links()
+        self._score()
         return target
 
     def _apply_links(self) -> None:

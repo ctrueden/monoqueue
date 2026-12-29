@@ -419,6 +419,7 @@ Command          | Description
 `mq info <url>`  | Show detailed info about an action item, or all whose URLs contain some text.
 `mq defer <url> <until>` | Hide an item for some days, or until a date, or until it is updated.
 `mq link <url> <target>` | Link an item into another, e.g. a tab into an existing issue.
+`mq unlink <url>` | Undo a link, given the URL that was linked into another.
 `mq annotate <url> <key> <value>` | Record something about an item, for use in rules.
 
 Run `mq <command> --help` for the options of each.

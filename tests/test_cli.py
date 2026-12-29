@@ -124,6 +124,45 @@ class TestCLI(unittest.TestCase):
                 self.assertEqual(code, self._run("annotate", *args)[0])
         self.assertFalse(self._mq().metadata_path.exists())
 
+    def test_unlink(self):
+        self._run("annotate", A, "note", '"From A"')
+        self._run("annotate", B, "own", '"From B"')
+        self._run("link", A, B)
+        self._run("link", C, B)
+        self.assertEqual([B], self._urls())
+
+        code, out = self._run("unlink", A)
+        self.assertEqual((0, f"{B}\n"), (code, out))
+        self.assertEqual({A, B}, set(self._urls()))
+        mq = self._mq_loaded()
+        self.assertEqual({"note": "From A"}, mq.metadata(A))
+        self.assertEqual({"own": "From B", "links": [C]}, mq.metadata(B))
+        self.assertEqual("A", mq.title(A))
+        self.assertEqual(1, mq.item(A)["n"])
+
+        self._run("unlink", C)
+        self.assertEqual({"own": "From B"}, self._mq_loaded().metadata(B))
+        self.assertEqual([C, B, A], self._urls())
+
+    def test_unlink_keeps_later_changes(self):
+        self._run("annotate", A, "note", '"From A"')
+        self._run("link", A, B)
+        self._run("annotate", B, "note", '"Newer"')
+        self._run("unlink", A)
+        self.assertEqual({"note": "Newer"}, self._mq_loaded().metadata(B))
+
+    def test_unlink_target(self):
+        self._run("link", A, B)
+        with self.assertLogs(log, "ERROR") as logs:
+            self.assertEqual(1, self._run("unlink", B)[0])
+        self.assertIn(A, logs.output[1])
+
+    def test_link_back_is_refused(self):
+        self._run("link", A, B)
+        with self.assertLogs(log, "ERROR"):
+            self.assertEqual(2, self._run("link", B, A)[0])
+        self.assertEqual({"links": [A]}, self._mq_loaded().metadata(B))
+
     def test_annotate_linked_item(self):
         self._run("link", A, B)
         self._run("annotate", A, "note", '"Hi"')
