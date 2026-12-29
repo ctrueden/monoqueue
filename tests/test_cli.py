@@ -15,7 +15,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from monoqueue import Monoqueue, cli
+from monoqueue import Monoqueue, cli, time
 from monoqueue.config import Config
 from monoqueue.log import log
 
@@ -123,6 +123,17 @@ class TestCLI(unittest.TestCase):
             with self.subTest(args=args), self.assertLogs(log, "ERROR"):
                 self.assertEqual(code, self._run("annotate", *args)[0])
         self.assertFalse(self._mq().metadata_path.exists())
+
+    def test_annotate_stamp(self):
+        stale = '{"size": "S", "at": "2020-01-01T00:00:00Z"}'
+        self.assertEqual(0, self._run("annotate", A, "t", "--stamp", stale)[0])
+        value = self._mq_loaded().metadata(A)["t"]
+        self.assertEqual("S", value["size"])
+        self.assertLess(time.age(value["at"]).total_seconds(), 60)
+        self.assertEqual([A], self._urls("--where", "meta/t/at > updated"))
+        for bad in ("[1]", "null", '"text"'):
+            with self.assertLogs(log, "ERROR"):
+                self.assertEqual(2, self._run("annotate", A, "t", "--stamp", bad)[0])
 
     def test_unlink(self):
         self._run("annotate", A, "note", '"From A"')

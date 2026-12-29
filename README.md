@@ -441,7 +441,8 @@ listed only with `--all`. `mq info --json <url>` adds the `rules` that
 applied, and the `item`'s full data, which is what expressions see.
 
 `mq annotate` records any JSON value about an item, which rules and `--where`
-then see as `meta/<key>`; a value of `null` removes it. For example, to have
+then see as `meta/<key>`; a value of `null` removes it. With
+`--stamp`, an object also gets the time, as its `at` field. For example, to have
 a script of your own estimate items, and rank the quick ones higher:
 
 ```shell

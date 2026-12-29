@@ -151,6 +151,11 @@ def cmd_annotate(*args):
     parser.add_argument(
         "value", help="a JSON value, '-' to read one from stdin, or null to remove it"
     )
+    parser.add_argument(
+        "--stamp",
+        action="store_true",
+        help="add the time now to the value, a JSON object, as its 'at' field",
+    )
     args = parser.parse_args(args)
 
     try:
@@ -158,6 +163,11 @@ def cmd_annotate(*args):
     except ValueError as e:
         log.error("Not a JSON value (strings need double quotes): %s", e)
         return 2
+    if args.stamp:
+        if not isinstance(value, dict):
+            log.error("Only a JSON object can have a timestamp")
+            return 2
+        value["at"] = time.string(time.now())
     mq = _load()
     url = _find(mq, args.url)
     if url is None:
