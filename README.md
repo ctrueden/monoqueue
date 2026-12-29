@@ -85,23 +85,23 @@ named however you like:
 ```ini
 # Things I flagged myself.
 [commitments]
-bookmark = bookmark                                   -> +20: action bookmark
+bookmark = bookmark                                       -> +20: action bookmark
 
 [github]
-pr            = issue/pull_request                    -> +20: pull request
-assigned      = "ctrueden" in issue/assignees/login   -> +5: assigned to me
-assigned-only = ["ctrueden"] == issue/assignees/login -> +5: assigned to only me
-monoqueue     = "/monoqueue/" in issue/url            -> +5: favorite project (monoqueue)
-next-release  = issue/milestone/title == "next-release" -> +3: next-release milestone
-mention       = "@ctrueden" in issue/body             -> +2: mentions me
+pr            = issue/pull_request                        -> +20: pull request
+assigned      = "ctrueden" in issue/assignees/login       -> +5: assigned to me
+assigned-only = ["ctrueden"] == issue/assignees/login     -> +5: assigned to only me
+monoqueue     = "/monoqueue/" in issue/url                -> +5: favorite project (monoqueue)
+next-release  = issue/milestone/title == "next-release"   -> +3: next-release milestone
+mention       = "@ctrueden" in issue/body                 -> +2: mentions me
 contributor   = issue/author_association == "CONTRIBUTOR" -> +5: issue author is non-member
-open          = issue/state == "open"                 -> +1: open issue
+open          = issue/state == "open"                     -> +1: open issue
 reactions     = (10 if issue/reactions/total_count > 10 else issue/reactions/total_count) -> +X: reactions
 comments      = (5 if issue/comments > 20 else issue/comments / 4) -> +X: comments
 
 [forum]
-unanswered    = topic/has_accepted_answer is False    -> +5: has no accepted answer
-monoqueue-tag = "monoqueue" in topic/tags             -> +5: monoqueue tag
+unanswered    = topic/has_accepted_answer is False        -> +5: has no accepted answer
+monoqueue-tag = "monoqueue" in topic/tags                 -> +5: monoqueue tag
 
 # Rapid response: +40 when brand new, halving after 12 hours, then fading.
 [freshness]
@@ -109,8 +109,8 @@ updated = (1728000 / (seconds_since_update + 43200) if seconds_since_update < 25
 
 # Multipliers last, so they scale the total.
 [multipliers]
-draft       = issue/draft                             -> /2: draft PR
-unscheduled = issue/milestone/title == "unscheduled"  -> /100: unscheduled milestone
+draft       = issue/draft                                 -> /2: draft PR
+unscheduled = issue/milestone/title == "unscheduled"      -> /100: unscheduled milestone
 ```
 
 Each section of `sources.conf` is a source, whose kind (its `handler`)
