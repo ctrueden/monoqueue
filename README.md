@@ -416,7 +416,7 @@ Command          | Description
 `mq up <source>` | Fetch items from only the given sources (e.g. `mq up tabs`).
 `mq ui`          | Launch the interactive user interface.
 `mq ls`          | List action items.
-`mq info <url>`  | Show detailed info about an action item.
+`mq info <url>`  | Show detailed info about an action item, or all whose URLs contain some text.
 `mq defer <url> <until>` | Hide an item for some days, or until a date, or until it is updated.
 `mq link <url> <target>` | Link an item into another, e.g. a tab into an existing issue.
 `mq annotate <url> <key> <value>` | Record something about an item, for use in rules.

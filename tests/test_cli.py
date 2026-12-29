@@ -158,6 +158,24 @@ class TestCLI(unittest.TestCase):
         self.assertEqual(1, record["item"]["n"])
         self.assertIn("(rank 3 of 3)", self._run("info", "/a")[1])
 
+    def _info_urls(self, *args):
+        code, out = self._run("info", "--json", *args)
+        return code, [record["url"] for record in json.loads(out)]
+
+    def test_info_matches_full_urls_exactly(self):
+        mq = self._mq_loaded()
+        mq.put(f"{A}bc", {"title": "ABC", "n": 0})
+        mq.save_items()
+        self.assertEqual((0, [A]), self._info_urls(A))
+        self.assertEqual((0, [A]), self._info_urls(f"{A}#fragment"))
+        self.assertEqual((0, [A, f"{A}bc"]), self._info_urls("example.com/a"))
+        with self.assertLogs(log, "ERROR") as logs:
+            self.assertEqual((1, [B]), self._info_urls(f"{A}b", B))
+        self.assertIn(f"Not in the queue: {A}b", logs.output[0])
+
+        self._run("link", A, B)
+        self.assertEqual((0, [B]), self._info_urls(A))
+
 
 if __name__ == "__main__":
     unittest.main()

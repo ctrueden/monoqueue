@@ -49,20 +49,32 @@ def _print_json(data) -> None:
 
 def cmd_info(*args):
     parser = _parser("info", "Show all details of action items.")
-    parser.add_argument("terms", nargs="+", metavar="term", help="part of its URL")
+    parser.add_argument(
+        "terms", nargs="+", metavar="term", help="an item's URL, or any part of URLs"
+    )
     parser.add_argument("--json", action="store_true", help="output JSON")
     args = parser.parse_args(args)
 
     mq = _load()
     ranks = mq.ranks()
-    urls = [
-        url
-        for url in mq.urls(active_only=False)
-        if any(term in url for term in args.terms)
-    ]
+    everything = mq.urls(active_only=False)
+    found = set()
+    missing = False
+    for term in args.terms:
+        # Note: A full URL means just that item: .../issues/4, but not .../issues/40.
+        if _is_url(term):
+            matches = {mq.resolve(term)} & mq.items.keys()
+        else:
+            matches = {url for url in everything if term in url}
+        if not matches:
+            log.error("Not in the queue: %s", term)
+            missing = True
+        found |= matches
+    code = 1 if missing else 0
+    urls = [url for url in everything if url in found]
     if args.json:
         _print_json([{"rank": ranks.get(u), **mq.record(u, full=True)} for u in urls])
-        return 0
+        return code
 
     for url in urls:
         rank = f"{ranks[url]} of {len(ranks)}" if url in ranks else "inactive"
@@ -72,7 +84,11 @@ def cmd_info(*args):
         pprint(impact.rules)
         print(f"Impact score: {impact.value:.1f}")
         pprint(mq.item(url))
-    return 0
+    return code
+
+
+def _is_url(term: str) -> bool:
+    return "://" in term or term.startswith(("mid:", "monoqueue:"))
 
 
 def cmd_ls(*args):
