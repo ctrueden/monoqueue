@@ -123,6 +123,24 @@ class Config:
         return self.settings.get(name, {})
 
 
+def _convert_github_query(query: str) -> dict[str, str]:
+    """
+    Convert the search query of a monoqueue 1.x GitHub source into orgs and
+    users options. Other terms had no effect in later 1.x versions either.
+    """
+    names = {"org": [], "user": []}
+    ignored = []
+    for term in query.replace("+", " ").split():
+        kind, _, name = term.partition(":")
+        if kind in names and name:
+            names[kind].append(name)
+        elif term != "is:open":  # Always implied.
+            ignored.append(term)
+    if ignored:
+        log.warning("Dropped unsupported GitHub query terms: %s", " ".join(ignored))
+    return {f"{kind}s": ", ".join(found) for kind, found in names.items() if found}
+
+
 def migrate(config_dir: Path = CONFIG_DIR) -> None:
     """
     Convert the single config file of monoqueue 1.x, if there is one beside
@@ -148,6 +166,8 @@ def migrate(config_dir: Path = CONFIG_DIR) -> None:
             }
         elif name != "scoring":  # Also ignored by 1.x.
             secrets = {k: section.pop(k) for k in ("token", "key") if k in section}
+            if section.get("handler", name) == "github" and "query" in section:
+                section.update(_convert_github_query(section.pop("query")))
             files["sources"][name] = section
             if secrets:
                 files["secrets"][name] = secrets

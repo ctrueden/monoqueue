@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 from monoqueue import Monoqueue
-from monoqueue.config import Config
+from monoqueue.config import Config, _convert_github_query
 from monoqueue.log import log
 
 OLD_CONFIG = """\
@@ -116,7 +116,7 @@ class TestConfig(unittest.TestCase):
             self.assertEqual(
                 {
                     "firefox": {"folder": "ACTION"},
-                    "github": {"token": "secret1", "query": "is:open\nuser:me"},
+                    "github": {"token": "secret1", "users": "me"},
                     "forum.example.com": {
                         "handler": "discourse",
                         "username": "me",
@@ -139,6 +139,18 @@ class TestConfig(unittest.TestCase):
             self.assertEqual({old_path, config_dir}, set(Path(tmp).iterdir()))
             with self.assertNoLogs(log, "WARNING"):
                 self.assertEqual(c.sources, Config.load(config_dir).sources)
+
+    def test_convert_github_query(self):
+        with self.assertNoLogs(log, "WARNING"):
+            self.assertEqual(
+                {"orgs": "a, b", "users": "me"},
+                _convert_github_query("is:open+org:a+org:b user:me"),
+            )
+        with self.assertLogs(log, "WARNING") as logs:
+            self.assertEqual(
+                {"orgs": "a"}, _convert_github_query("org:a+repo:b/c+label:bug")
+            )
+        self.assertIn("repo:b/c label:bug", logs.output[0])
 
     def test_migrate_keeps_existing_config(self):
         with tempfile.TemporaryDirectory() as tmp:

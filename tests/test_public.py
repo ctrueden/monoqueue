@@ -82,7 +82,7 @@ class TestPublic(unittest.TestCase):
             ),
             mock.patch.object(github, "public_repos", return_value={"me/one"}),
         ):
-            github.update(mq, {"query": "user:Me", "token": "t"})
+            github.update(mq, {"users": "Me", "token": "t"})
         one, two = (call.args[1] for call in mq.put.call_args_list)
         self.assertIs(True, one["public"])
         self.assertNotIn("public", two)

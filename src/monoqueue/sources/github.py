@@ -31,7 +31,7 @@ DEFAULT_MAX_AGE = 14400  # 4 hours
 
 
 def update(mq, config):
-    orgs, users = _parse_owners(config["query"])
+    orgs, users = _owners(config)
     progress = None
     if mq.progress:
 
@@ -177,13 +177,26 @@ def fetch_items(
     return list(cached_items.values())
 
 
-def _parse_owners(query):
-    orgs, users = set(), set()
-    for term in query.replace("+", " ").split():
-        if term.startswith("org:"):
-            orgs.add(term[4:])
-        elif term.startswith("user:"):
-            users.add(term[5:])
+def _owners(config):
+    """
+    Get the sets of configured orgs and users.
+
+    Note: Arbitrary search queries are not supported, because refreshing the
+    cache needs a query of its own: one that also matches closed issues, so
+    that they can be dropped. An issue that merely stopped matching some other
+    search term (e.g. a label) would never be noticed, and stay forever.
+    """
+    if "query" in config:
+        raise ValueError(
+            "The query option is no longer supported; list the GitHub "
+            "organizations and users in the orgs and users options instead"
+        )
+    orgs, users = (
+        {name.strip() for name in config.get(key, "").split(",") if name.strip()}
+        for key in ("orgs", "users")
+    )
+    if not orgs and not users:
+        raise ValueError("No GitHub orgs or users configured")
     return orgs, users
 
 

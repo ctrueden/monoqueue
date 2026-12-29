@@ -121,7 +121,8 @@ defaults to the section's name:
 folder = ACTION
 
 [github]
-query = is:open+org:my-favorite-org+org:my-other-favorite-org+repo:a-repo-I-manage
+orgs = my-favorite-org, my-other-favorite-org
+users = my-github-username
 
 [tabs]
 exclude =
@@ -373,7 +374,15 @@ one-of-many = notification/others_requested >= 2         -> -20: one of several 
 #### GitHub
 
 The GitHub handler connects to GitHub using the specified personal access token,
-and pulls down all GitHub Issues (including Pull Requests) matching the given query.
+and pulls down all open GitHub Issues (including Pull Requests) in the
+repositories of the given owners.
+
+Options, at least one of which is required:
+- `orgs`: names of GitHub organizations, comma-separated.
+- `users`: names of GitHub users, comma-separated.
+
+To favor or disfavor particular repositories, labels, and so on, use
+[rules](#rules).
 
 If no token is configured and the [GitHub CLI](https://cli.github.com/)
 is logged in, its token (from `gh auth token`) is used instead.

@@ -19,7 +19,7 @@ from monoqueue.log import log
 from monoqueue.sources import discourse
 
 FORUM = {"handler": "discourse", "username": "me", "key": "secret"}
-SOURCES = {"github": {"query": "user:me"}, "forum.example.com": FORUM}
+SOURCES = {"github": {"users": "me"}, "forum.example.com": FORUM}
 
 
 class TestRead(unittest.TestCase):
