@@ -419,6 +419,9 @@ How to make a Discourse API key:
 
 ## Usage
 
+For how to choose sources, write rules, and work through your queue day to
+day, see [Using monoqueue in the real world](docs/guide.md).
+
 Command          | Description
 -----------------|------------
 `mq up`          | Fetch items from configured sources (Firefox, GitHub, Discourse, etc.).
