@@ -60,6 +60,18 @@ editing `rules.conf`. `mq ui` picks up rule changes as soon as they are
 saved. Keeping `rules.conf` under version control makes changes easy to
 review and undo.
 
+## Skill
+
+[skills/monoqueue](../skills/monoqueue/SKILL.md) teaches agents to use the
+queue themselves, through `mq`: to find items, explain their rank, triage
+them, and so on. It does not need this plugin. To install it for Claude Code,
+from a clone of this repository:
+
+```shell
+mkdir -p ~/.claude/skills
+ln -s "$PWD/skills/monoqueue" ~/.claude/skills/
+```
+
 ## Configuration
 
 Agents are configured in `settings.conf` too:
