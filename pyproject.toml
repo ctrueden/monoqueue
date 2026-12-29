@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "monoqueue"
-version = "1.2.2.dev0"
+version = "2.0.0.dev0"
 description = "Fight burnout. Stay organized."
 license = "Unlicense"
 authors = [{name = "Curtis Rueden", email = "ctrueden@wisc.edu"}]
@@ -14,7 +14,6 @@ classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Operating System :: Microsoft :: Windows",
@@ -24,8 +23,10 @@ classifiers = [
     "Topic :: Utilities",
 ]
 
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = [
+    "icalendar>=6.3.2",
+    "lz4",
     "requests",
 ]
 
