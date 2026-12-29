@@ -81,24 +81,19 @@ class TestLock(unittest.TestCase):
 class TestMetadataMerge(unittest.TestCase):
     def test_concurrent_sessions_keep_both_deferrals(self):
         with tempfile.TemporaryDirectory() as d:
-            items_path = Path(d) / "items.json"
-            metadata_path = Path(d) / "metadata.json"
-            write_json({}, items_path)
-            write_json({}, metadata_path)
-
             # Two UI sessions, loaded at the same time.
-            one = Monoqueue(Config())
-            two = Monoqueue(Config())
-            one.load(items_path, metadata_path)
-            two.load(items_path, metadata_path)
+            one = Monoqueue(Config(), Path(d))
+            two = Monoqueue(Config(), Path(d))
+            one.load()
+            two.load()
 
             later = mqtime.days_later(3)
             one.defer("https://example.com/a", later)
-            one.save(items_path=None, metadata_path=metadata_path)
+            one.save_metadata()
             two.defer("https://example.com/b", later)
-            two.save(items_path=None, metadata_path=metadata_path)
+            two.save_metadata()
 
-            saved = json.loads(metadata_path.read_text())
+            saved = json.loads(one.metadata_path.read_text())
             self.assertEqual(
                 {"https://example.com/a", "https://example.com/b"}, set(saved)
             )

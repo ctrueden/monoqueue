@@ -60,14 +60,14 @@ class TestLink(unittest.TestCase):
 
     def test_links_persist(self):
         with tempfile.TemporaryDirectory() as tmp:
-            items, metadata = Path(tmp) / "items.json", Path(tmp) / "metadata.json"
-            self.mq.save(items, metadata)
+            self.mq.data_dir = Path(tmp)
+            self.mq.save_items()
             self.mq.link(TAB, ISSUE)
-            self.mq.save(items_path=None, metadata_path=metadata)
+            self.mq.save_metadata()
 
             # Sources still report the tab separately, but it is linked in.
-            mq = Monoqueue(Config())
-            mq.load(items, metadata)
+            mq = Monoqueue(Config(), Path(tmp))
+            mq.load()
             self.assertEqual([ISSUE], list(mq.items))
 
     def test_link_follows_chains(self):
@@ -82,11 +82,13 @@ class TestLink(unittest.TestCase):
 
     def test_reload_metadata_sees_other_processes(self):
         with tempfile.TemporaryDirectory() as tmp:
-            items, metadata = Path(tmp) / "items.json", Path(tmp) / "metadata.json"
-            self.mq.save(items, metadata)
-            self.mq.load(items, metadata)
-            metadata.write_text(json.dumps({TAB: {"triage": {"size": "S"}}}))
-            self.mq.reload_metadata(metadata)
+            self.mq.data_dir = Path(tmp)
+            self.mq.save_items()
+            self.mq.load()
+            self.mq.metadata_path.write_text(
+                json.dumps({TAB: {"triage": {"size": "S"}}})
+            )
+            self.mq.reload_metadata()
             self.assertEqual("S", self.mq.metadata(TAB)["triage"]["size"])
 
 
@@ -158,6 +160,20 @@ class TestPromote(unittest.TestCase):
 
 
 class TestAgent(unittest.TestCase):
+    def test_settings(self):
+        c = Config(
+            settings={
+                "general": {"about": "Me", "code_dir": "~/src"},
+                "agent": {"model": "sonnet", "command": "claude"},
+                "triage": {"model": "haiku"},
+            }
+        )
+        self.assertEqual(
+            {"about": "Me", "code_dir": "~/src", "model": "haiku", "command": "claude"},
+            agent.settings(c, "triage"),
+        )
+        self.assertEqual("sonnet", agent.settings(c, "work")["model"])
+
     def test_github_repo(self):
         self.assertEqual(
             "scijava/jgo", agent.github_repo("https://github.com/scijava/jgo/pull/3")

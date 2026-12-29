@@ -210,11 +210,12 @@ class TestStatus(unittest.TestCase):
 
         self.assertEqual({"alerts": 1, "due": 1, "active": 3}, mq.summary())
         with tempfile.TemporaryDirectory() as d:
-            path = Path(d) / "status"
-            mq.save_status(path)
-            alerts, due, active, written = path.read_text().split()
+            mq.data_dir = Path(d)
+            mq.save_items()
+            mq.save_status()
+            alerts, due, active, updated = mq.status_path.read_text().split()
             self.assertEqual(("1", "1", "3"), (alerts, due, active))
-            self.assertLess(abs(int(written) - time.now().timestamp()), 60)
+            self.assertLess(abs(int(updated) - time.now().timestamp()), 60)
 
 
 if __name__ == "__main__":

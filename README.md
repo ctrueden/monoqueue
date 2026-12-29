@@ -505,12 +505,12 @@ After each update or deferral, monoqueue writes a one-line summary to
 `~/.local/share/monoqueue/status`, for status bars such as byobu's:
 
 ```
-<alerts> <due> <active> <written>
+<alerts> <due> <active> <updated>
 ```
 
 That is: the numbers of active alerts (e.g. failing sources), of active
 items due within a day or overdue, and of all active items; and when
-the summary was written, in seconds since the epoch.
+the queue was last updated, in seconds since the epoch.
 
 ### Sources and failures
 

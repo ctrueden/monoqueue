@@ -17,6 +17,7 @@ from unittest import mock
 
 from monoqueue import HANDLERS, Monoqueue, cli, read_config, time
 from monoqueue.config import Config
+from monoqueue.lock import lock
 
 
 def _mq(**sections):
@@ -81,22 +82,33 @@ class TestMonoqueue(unittest.TestCase):
 
     def test_load_normalizes_metadata_keys(self):
         with tempfile.TemporaryDirectory() as d:
-            items_path = Path(d) / "items.json"
-            metadata_path = Path(d) / "metadata.json"
-            items_path.write_text("{}")
-            metadata_path.write_text(
+            mq = Monoqueue(Config(), Path(d))
+            mq.metadata_path.write_text(
                 json.dumps(
                     {
                         "https://forum.image.sc/t/old-slug/7": {"deferred_until": "x"},
                     }
                 )
             )
-            mq = _mq()
-            mq.load(items_path, metadata_path)
+            mq.load()
             self.assertEqual(
                 {"deferred_until": "x"},
                 mq.metadata("https://forum.image.sc/t/7"),
             )
+
+    def test_query(self):
+        mq = Monoqueue(Config(rules={"g": {"n": "n -> +X: n"}}))
+        a = mq.put("https://example.com/a", {"title": "Fix a bug", "n": 1})
+        b = mq.put("https://example.com/b", {"issue": {"body": "A BUG"}, "n": 2})
+        c = mq.put("https://example.com/c", {"title": None, "issue": None, "n": 3})
+        mq._score()
+        self.assertEqual([c, b, a], mq.query())
+        self.assertEqual([b, a], mq.query("bug"))
+        self.assertEqual([a], mq.query("bug", "fix"))
+        self.assertEqual({c: 1, b: 2, a: 3}, mq.ranks())
+        mq.defer(b, time.days_later(1))
+        self.assertEqual([a], mq.query("bug"))
+        self.assertEqual([b, a], mq.query("bug", active_only=False))
 
     def test_ls_shows_untitled_items(self):
         # Browser tabs sometimes sync without their titles.
@@ -194,9 +206,10 @@ class TestUpdate(unittest.TestCase):
         mq.put("https://example.com/c", {"title": "C", "gamma": True}, weak=True)
 
     def _mq(self):
-        mq = Monoqueue(Config(sources={"alpha": {}, "beta": {}, "gamma": {}}))
-        mq.sources_dir = Path(self._tmp.name)
-        return mq
+        return Monoqueue(
+            Config(sources={"alpha": {}, "beta": {}, "gamma": {}}),
+            Path(self._tmp.name),
+        )
 
     def test_merge(self):
         mq = self._mq()
@@ -249,12 +262,38 @@ class TestUpdate(unittest.TestCase):
         )
 
     def test_unknown_handler_is_a_failing_source(self):
-        mq = Monoqueue(Config(sources={"bogus": {}}))
-        mq.sources_dir = Path(self._tmp.name)
+        mq = Monoqueue(Config(sources={"bogus": {}}), Path(self._tmp.name))
         mq.update()
         self.assertIn(
             "Unsupported source type", mq.item("monoqueue:source/bogus")["description"]
         )
+
+    def test_update_saves_and_applies_metadata(self):
+        a, b = "https://example.com/a", "https://example.com/b"
+        mq = self._mq()
+        mq.link(a, b)
+        mq.save_metadata()
+        mq = self._mq()
+        mq.update()
+        self.assertEqual([b], list(mq.items))
+        # On disk, items are not linked yet, so that links can be undone.
+        self.assertEqual({a, b}, set(json.loads(mq.items_path.read_text())))
+        self.assertEqual("0 0 1", mq.status_path.read_text().rsplit(" ", 1)[0])
+
+        mq.defer(b, time.days_later(1))
+        mq.save_metadata()
+        _alerts, _due, active, updated = mq.status_path.read_text().split()
+        self.assertEqual("0", active)
+        # A deferral does not make the queue any fresher.
+        self.assertEqual(int(mq.items_path.stat().st_mtime), int(updated))
+
+    def test_update_waits_for_others(self):
+        mq = self._mq()
+        with (
+            lock(Path(self._tmp.name) / "up.lock"),
+            self.assertRaises(TimeoutError),
+        ):
+            mq.update(wait=0)
 
     def test_update_some_sources_merges_all(self):
         self._mq().update()

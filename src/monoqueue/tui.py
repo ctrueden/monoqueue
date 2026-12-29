@@ -55,7 +55,7 @@ class UI:
     def __init__(self, stdscr):
         self.mq = Monoqueue()
         self.mq.load()
-        self.metadata_mtime = _mtime(Monoqueue._DEFAULT_METADATA_PATH)
+        self.metadata_mtime = _mtime(self.mq.metadata_path)
         self.rules_mtime = _mtime(self.mq.config.rules_path)
         self.stdscr = stdscr
         self.url = None
@@ -336,7 +336,9 @@ class UI:
         :param edit:
             Whether to edit the agent's prompt first.
         """
-        args, cwd = agent.work_command(self.mq, self.url, self.mq.config.action("work"))
+        args, cwd = agent.work_command(
+            self.mq, self.url, agent.settings(self.mq.config, "work")
+        )
         if edit:
             args = agent.edit_first(args)
         self.run_agent(args, cwd, "agent")
@@ -346,7 +348,9 @@ class UI:
         Adjust the rules with an agent, after saying in an editor what is
         wrong with the item's priority. The queue picks up rule changes.
         """
-        args, cwd = agent.tune_command(self.mq, self.url, self.mq.config.action("tune"))
+        args, cwd = agent.tune_command(
+            self.mq, self.url, agent.settings(self.mq.config, "tune")
+        )
         self.run_agent(agent.edit_first(args), cwd, "rules")
 
     def run_agent(self, args, cwd, name):
@@ -387,7 +391,7 @@ class UI:
             except (Exception, KeyboardInterrupt) as e:  # noqa: BLE001
                 issue_url = None
                 print(f"\nNot promoted: {e}")
-            self.mq.save(items_path=None)
+            self.mq.save_metadata()
             input("\nPress Enter to return to the queue...")
         if issue_url:
             self.jump(
@@ -439,7 +443,7 @@ class UI:
         :return:
             True if the metadata changed.
         """
-        mtime = _mtime(Monoqueue._DEFAULT_METADATA_PATH)
+        mtime = _mtime(self.mq.metadata_path)
         if mtime == self.metadata_mtime:
             return False
         self.metadata_mtime = mtime
@@ -477,8 +481,7 @@ class UI:
         self.mq.defer(self.url, time.days_later(days))
 
         # Persist the updated metadata to disk.
-        self.mq.save(items_path=None)
-        self.mq.save_status()
+        self.mq.save_metadata()
 
         # Refresh the display.
         self.jump(self.index)

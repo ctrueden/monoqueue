@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import os
 import traceback
 from pathlib import Path
 from typing import Any
@@ -96,6 +97,9 @@ class Source:
         return url
 
 
+DATA_DIR = Path("~/.local/share/monoqueue").expanduser()
+
+
 class ImpactScore:
     def __init__(self, value, rules):
         self.value = value
@@ -103,15 +107,21 @@ class ImpactScore:
 
 
 class Monoqueue:
-    _DEFAULT_ITEMS_PATH = Path("~/.local/share/monoqueue/items.json").expanduser()
-    _DEFAULT_METADATA_PATH = Path("~/.local/share/monoqueue/metadata.json").expanduser()
-    _DEFAULT_SOURCES_DIR = Path("~/.local/share/monoqueue/sources").expanduser()
-    _DEFAULT_STATUS_PATH = Path("~/.local/share/monoqueue/status").expanduser()
+    """
+    A queue of action items, gathered from sources, and ranked by rules.
 
-    def __init__(self, config=None):
+    Its items come from its sources, and are replaced by each update. Its
+    metadata is what we know about items locally, such as deferrals, links
+    between items, and annotations by other tools; it outlives updates.
+    Nothing here changes the sources themselves.
+    """
+
+    def __init__(self, config: Config | None = None, data_dir: Path = DATA_DIR):
         """
         :param config:
             The Config to use; by default, the user's configuration.
+        :param data_dir:
+            The directory where the queue is stored.
         """
         self.config = config = config or Config.load()
         self.items = {}
@@ -119,7 +129,7 @@ class Monoqueue:
         self._metadata = {}
         self._dirty_metadata = set()
         self.progress = None
-        self.sources_dir = Monoqueue._DEFAULT_SOURCES_DIR
+        self.data_dir = data_dir
 
         self.rules = config.rule_list()
         log.debug("Parsed %d rules", len(self.rules))
@@ -131,67 +141,75 @@ class Monoqueue:
                 baseurl = section_config.get("baseurl", f"https://{section}")
                 self.discourse_hosts.add(urlsplit(baseurl).netloc.lower())
 
-    def load(
-        self,
-        items_path: Path = _DEFAULT_ITEMS_PATH,
-        metadata_path: Path = _DEFAULT_METADATA_PATH,
-    ) -> None:
-        if items_path is not None:
-            self.items = self._load(items_path)
-        self._metadata = self._load_metadata(metadata_path)
-        self._dirty_metadata.clear()
-        self._apply_links()
-        if self.items:
-            self._score()
+    @property
+    def items_path(self) -> Path:
+        return self.data_dir / "items.json"
 
-    def reload_metadata(self, metadata_path: Path = _DEFAULT_METADATA_PATH) -> None:
+    @property
+    def metadata_path(self) -> Path:
+        return self.data_dir / "metadata.json"
+
+    @property
+    def sources_dir(self) -> Path:
+        return self.data_dir / "sources"
+
+    @property
+    def status_path(self) -> Path:
+        return self.data_dir / "status"
+
+    def load(self) -> None:
+        """
+        Load the queue's action items and metadata from disk.
+        """
+        self.items = self._load(self.items_path)
+        self._load_metadata()
+        self._apply_links()
+        self._score()
+
+    def reload_metadata(self) -> None:
         """
         Reload metadata from disk, to see changes by other processes (e.g.
         a triage running in the background), keeping unsaved changes.
         """
-        metadata = self._load_metadata(metadata_path)
-        for url in self._dirty_metadata:
-            metadata[url] = self._metadata[url]
+        old = self._metadata
+        self._metadata = self._merged_metadata()
         changed = {
             url
-            for url in metadata.keys() | self._metadata.keys()
-            if metadata.get(url) != self._metadata.get(url)
+            for url in self._metadata.keys() | old.keys()
+            if self._metadata.get(url) != old.get(url)
         }
-        self._metadata = metadata
         # NB: Rescore only what changed, since scoring everything is slow.
         changed |= {
-            metadata[url]["linked_to"]
+            self._metadata[url]["linked_to"]
             for url in changed
-            if metadata.get(url, {}).get("linked_to")
+            if self._metadata.get(url, {}).get("linked_to")
         }
         self._apply_links()
         for url in changed:
             if url in self.items:
                 self._score_item(url)
 
-    def save(
-        self,
-        items_path: Path | None = _DEFAULT_ITEMS_PATH,
-        metadata_path: Path | None = _DEFAULT_METADATA_PATH,
-    ) -> None:
+    def save_items(self) -> None:
         """
-        Save action items and/or metadata to disk.
+        Save the action items to disk.
+        """
+        write_json(self.items, self.items_path)
+
+    def save_metadata(self) -> None:
+        """
+        Save changed metadata to disk, and update the status file to match.
 
         Metadata may be changed by several monoqueue processes at once
         (e.g. two UI sessions), so only metadata changed by this process
         is written, merged with what is on disk; other processes' changes
         are then visible to this one too.
         """
-        self._save(self.items, items_path)
-        if metadata_path is None:
-            return
-        with lock(metadata_path.with_name(metadata_path.name + ".lock")):
-            metadata = self._load_metadata(metadata_path)
-            for url in self._dirty_metadata:
-                metadata[url] = self._metadata[url]
-            self._save(metadata, metadata_path)
-        self._metadata = metadata
+        with lock(self.data_dir / "metadata.json.lock"):
+            self._metadata = self._merged_metadata()
+            write_json(self._metadata, self.metadata_path)
         self._dirty_metadata.clear()
+        if self.items:
+            self.save_status()
 
     def summary(self) -> dict[str, int]:
         """
@@ -210,31 +228,44 @@ class Monoqueue:
             "active": len(urls),
         }
 
-    def save_status(self, path: Path | None = _DEFAULT_STATUS_PATH) -> None:
+    def save_status(self) -> None:
         """
         Write the queue's summary to a one-line status file, for display
         by status bars (e.g. byobu) without the cost of loading the queue:
 
-            <alerts> <due> <active> <written>
+            <alerts> <due> <active> <updated>
 
-        where <written> is when the summary was written, in seconds since
+        where <updated> is when the queue was last updated, in seconds since
         the epoch, so readers can tell when updates have stopped running.
         """
-        if path is None:
-            return
+        try:
+            updated = self.items_path.stat().st_mtime
+        except OSError:
+            updated = 0
         s = self.summary()
+        path = self.status_path
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(f".{path.name}.tmp")
-        tmp.write_text(
-            f"{s['alerts']} {s['due']} {s['active']} {int(time.now().timestamp())}\n"
-        )
+        tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+        tmp.write_text(f"{s['alerts']} {s['due']} {s['active']} {int(updated)}\n")
         tmp.replace(path)
 
-    def _load_metadata(self, path: Path | None) -> dict[str, Any]:
+    def _load_metadata(self) -> None:
+        """
+        Load metadata from disk, discarding unsaved changes.
+        """
+        self._dirty_metadata.clear()
+        self._metadata = self._merged_metadata()
+
+    def _merged_metadata(self) -> dict[str, Any]:
+        """
+        Get the metadata on disk, plus our unsaved changes.
+        """
         metadata = {}
-        for url, entry in self._load(path).items():
+        for url, entry in self._load(self.metadata_path).items():
             # Metadata from older versions may be keyed by unnormalized URLs.
             metadata.setdefault(self.normalize(url), {}).update(entry)
+        for url in self._dirty_metadata:
+            metadata[url] = self._metadata[url]
         return metadata
 
     def urls(self, active_only=True) -> list[str]:
@@ -257,6 +288,33 @@ class Monoqueue:
         )
         return urls
 
+    def ranks(self) -> dict[str, int]:
+        """
+        Get the rank of each active action item, starting from 1.
+        """
+        return {url: i for i, url in enumerate(self.urls(), start=1)}
+
+    def query(self, *terms: str, active_only: bool = True) -> list[str]:
+        """
+        Get the URLs of matching action items, ordered by impact score.
+
+        :param terms:
+            Text that items must all contain, in any case, in their URL,
+            title, or issue body.
+        :param active_only:
+            Whether to skip items that are deferred.
+        """
+        return [
+            url
+            for url in self.urls(active_only)
+            if all(self._contains(url, term) for term in terms)
+        ]
+
+    def _contains(self, url: str, term: str) -> bool:
+        body = (self.items[url].get("issue") or {}).get("body")
+        term = term.lower()
+        return any(term in (s or "").lower() for s in (url, self.title(url), body))
+
     def reload_rules(self, config: Config | None = None) -> None:
         """
         Reload the rules, e.g. after editing them, and rescore everything.
@@ -272,9 +330,13 @@ class Monoqueue:
         """
         return list(self.config.sources)
 
-    def update(self, sources: list[str] | None = None) -> None:
+    def update(
+        self, sources: list[str] | None = None, wait: float | None = None
+    ) -> None:
         """
-        Update the queue from its sources.
+        Update the queue from its sources, and save it. Only one process
+        may do so at a time: e.g. a quick update of one source could
+        otherwise overlap a long full update.
 
         Each source is fetched separately, and its items saved to its own
         file beneath sources_dir. A source that fails keeps the items
@@ -284,15 +346,29 @@ class Monoqueue:
         :param sources:
             Names of the sources to fetch, or None to fetch all of them.
             Either way, the items of all sources are merged.
+        :param wait:
+            Seconds to wait for another process's update to finish, or
+            None to wait as long as it takes.
+        :raise TimeoutError:
+            If the other update is still running after that.
         """
+        with lock(self.data_dir / "up.lock", timeout=wait):
+            self._update(sources)
+
+    def _update(self, sources: list[str] | None) -> None:
         for section in self.sources():
             if sources and section not in sources:
                 continue
             self._update_source(section, self.config.sources[section])
 
         self.items = self._merge_sources()
+        # Note: Saved before links apply, so that they can still be undone.
+        self.save_items()
+        # Deferrals and links may have changed while the sources updated.
+        self._metadata = self._merged_metadata()
         self._apply_links()
         self._score()
+        self.save_status()
 
     def _update_source(self, section: str, config) -> None:
         config["source"] = section
@@ -321,12 +397,12 @@ class Monoqueue:
             )
         else:
             log.debug("Source %s -> %d items", section, len(source.items))
-            self._save(
+            write_json(
                 {"source": section, "fetched": now, "items": source.items},
                 self.sources_dir / f"{section}.json",
             )
             status = {"ok": True, "last_attempt": now, "last_success": now}
-        self._save(status, status_path)
+        write_json(status, status_path)
 
     def _merge_sources(self) -> dict[str, dict[str, Any]]:
         """
@@ -459,7 +535,7 @@ class Monoqueue:
 
     def mark_dirty(self, url: str) -> None:
         """
-        Note that the given URL's metadata changed, so that save() saves it.
+        Note that the given URL's metadata changed, so that save_metadata() saves it.
         """
         self._dirty_metadata.add(self.normalize(url))
 
@@ -488,9 +564,9 @@ class Monoqueue:
             self.metadata(linked)["linked_to"] = target
             self.mark_dirty(linked)
         # The target inherits what the item had, unless it has its own.
-        for key in ("triage", "note", "deferred_at", "deferred_until"):
-            if key in source and key not in dest:
-                dest[key] = source[key]
+        for key, value in source.items():
+            if key != "linked_to":
+                dest.setdefault(key, value)
         self.mark_dirty(target)
         self._apply_links()
         self._impact.pop(url, None)
@@ -581,19 +657,11 @@ class Monoqueue:
     def _load(path: Path) -> dict[str, Any]:
         log.debug("Loading %s...", path)
 
-        if path is None or not path.exists():
+        if not path.exists():
             log.debug("No existing items at %s", path)
             return {}
         with open(path) as f:
             return json.load(f)
-
-    @staticmethod
-    def _save(data: dict[str, Any], path: Path) -> None:
-        log.debug("Saving %s...", path)
-
-        if data is None or path is None:
-            return
-        write_json(data, path)
 
     def _score(self):
         log.debug("Scoring action items...")

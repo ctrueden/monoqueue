@@ -16,7 +16,6 @@ from pprint import pprint
 
 from . import Monoqueue, agent, tui
 from .agent import promote
-from .lock import lock
 from .log import log, setup_logging
 
 
@@ -27,16 +26,14 @@ def cmd_info(*args):
 
     mq = Monoqueue()
     mq.load()
+    ranks = mq.ranks()
     for url in mq.urls(active_only=False):
         if any(arg for arg in args if arg in url):
             metadata = mq.metadata(url)
             impact = mq.impact(url)
             item = mq.item(url)
 
-            urls = mq.urls()
-            rank = (
-                f"{urls.index(url) + 1} of {len(urls)}" if url in urls else "inactive"
-            )
+            rank = f"{ranks[url]} of {len(ranks)}" if url in ranks else "inactive"
             print(f"[{url}] (rank {rank})")
 
             if metadata:
@@ -66,32 +63,11 @@ def cmd_ls(*args):
 
     mq = Monoqueue()
     mq.load()
-    urls = mq.urls()
-
-    def inlo(fragment, string):
-        return fragment.lower() in string.lower()
-
-    def contains(url, item, arg):
-        if inlo(arg, url) or inlo(arg, mq.title(url)):
-            return True
-        return (
-            "issue" in item
-            and item["issue"] is not None
-            and "body" in item["issue"]
-            and item["issue"]["body"] is not None
-            and inlo(arg, item["issue"]["body"])
-        )
-
-    w = len(str(len(urls)))
-    for i, url in enumerate(urls):
-        item = mq.item(url)
-
-        # Filter out non-matching items.
-        if any(not contains(url, item, arg) for arg in args):
-            continue
-
+    ranks = mq.ranks()
+    w = len(str(len(ranks)))
+    for url in mq.query(*args):
         impact = mq.impact(url)
-        print(f"{i + 1:>{w}} [{impact.value:.1f}] -- {url} -- {mq.title(url)}")
+        print(f"{ranks[url]:>{w}} [{impact.value:.1f}] -- {url} -- {mq.title(url)}")
 
     return 0
 
@@ -109,14 +85,14 @@ def cmd_triage(*args):
             log.warning("Not in the queue: %s", url)
         log.info("Triaging %s...", url)
         try:
-            result = agent.triage(mq, url, mq.config.action("triage"))
+            result = agent.triage(mq, url, agent.settings(mq.config, "triage"))
         except Exception as e:  # noqa: BLE001 - report and move on to the next URL
             log.error("Cannot triage %s: %s", url, e)
             continue
         print(
             f"{url}\n  {result['size']}, {result['actor']}: {result['next_action']}\n  {result['summary']}"
         )
-        mq.save(items_path=None)
+        mq.save_metadata()
     return 0
 
 
@@ -140,7 +116,7 @@ def cmd_promote(*args):
     issue_url = promote.interact(
         mq, args[0], options.get("--why", ""), options.get("--repo"), yes
     )
-    mq.save(items_path=None)
+    mq.save_metadata()
     return 0 if issue_url else 1
 
 
@@ -152,7 +128,7 @@ def cmd_link(*args):
     mq = Monoqueue()
     mq.load()
     print(mq.link(args[0], args[1]))
-    mq.save(items_path=None)
+    mq.save_metadata()
     return 0
 
 
@@ -168,7 +144,7 @@ def cmd_tune(*args):
     mq = Monoqueue()
     mq.load()
     url = mq.normalize(args[0])
-    command, cwd = agent.tune_command(mq, url, mq.config.action("tune"))
+    command, cwd = agent.tune_command(mq, url, agent.settings(mq.config, "tune"))
     if edit:
         command = agent.edit_first(command)
     return subprocess.run(command, cwd=cwd, check=False).returncode
@@ -195,19 +171,8 @@ def cmd_up(*args):
     # TODO: Is this too hacky? Think about it.
     mq.progress = lambda more: print(".", flush=True, end="" if more else None)
 
-    # Only one update at a time: e.g. a quick "mq up tabs" from cron
-    # could otherwise overlap a long full update.
-    lock_path = Monoqueue._DEFAULT_ITEMS_PATH.parent / "up.lock"
     try:
-        with lock(lock_path, timeout=wait):
-            mq.update(args or None)
-
-            # Persist the updated action items to disk.
-            mq.save(metadata_path=None)
-
-            # Summarize, taking deferrals into account.
-            mq.load(items_path=None)
-            mq.save_status()
+        mq.update(args or None, wait=wait)
     except TimeoutError:
         log.error("Another update is still running after %g seconds; giving up.", wait)
         return 75  # EX_TEMPFAIL

@@ -59,20 +59,6 @@ class TestConfig(unittest.TestCase):
         with self.assertRaises(ValueError):
             Config(rules={"g": {"bad": "no arrow"}}).rule_list()
 
-    def test_action_overrides_agent_and_general(self):
-        c = Config(
-            settings={
-                "general": {"about": "Me", "code_dir": "~/src"},
-                "agent": {"model": "sonnet", "command": "claude"},
-                "triage": {"model": "haiku"},
-            }
-        )
-        self.assertEqual(
-            {"about": "Me", "code_dir": "~/src", "model": "haiku", "command": "claude"},
-            c.action("triage"),
-        )
-        self.assertEqual("sonnet", c.action("work")["model"])
-
     def test_load(self):
         with tempfile.TemporaryDirectory() as tmp:
             config_dir = Path(tmp)
@@ -99,7 +85,7 @@ class TestConfig(unittest.TestCase):
                 c.sources["forum.example.com"],
             )
             self.assertEqual(["forum.example.com", "tabs"], list(c.sources))
-            self.assertEqual("me/tasks", c.action("promote")["repo"])
+            self.assertEqual("me/tasks", c.section("promote")["repo"])
             self.assertEqual(config_dir / "rules.conf", c.rules_path)
 
             secrets.chmod(0o644)

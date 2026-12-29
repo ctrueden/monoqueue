@@ -43,6 +43,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import time
+from ..config import Config
 from ..log import log
 
 DEFAULT_COMMAND = "claude"
@@ -110,6 +111,18 @@ DEFAULT_ABOUT = (
     "I use monoqueue to prioritize my action items, which come from "
     "GitHub, forums, browser tabs, tasks, and more."
 )
+
+
+def settings(config: Config, action: str) -> dict[str, str]:
+    """
+    Get the settings for an action (e.g. triage): the general settings,
+    then the agent defaults, then the action's own settings.
+    """
+    return {
+        **config.section("general"),
+        **config.section("agent"),
+        **config.section(action),
+    }
 
 
 def describe(mq, url: str, max_body: int = 4000) -> str:

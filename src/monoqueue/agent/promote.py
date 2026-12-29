@@ -137,7 +137,7 @@ def interact(
     """
     url = mq.normalize(url)
     print(f"Drafting an issue for {url}...", flush=True)
-    issue = draft(mq, url, why, mq.config.action("promote"))
+    issue = draft(mq, url, why, agent.settings(mq.config, "promote"))
     if repo:
         issue["repo"] = repo
 

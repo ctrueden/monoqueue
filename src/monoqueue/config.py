@@ -14,9 +14,7 @@ Monoqueue configuration, from four files in ~/.config/monoqueue:
   all groups run in file order.
 * sources.conf: the sources of action items. Each section is a source,
   whose handler (the kind of source) defaults to the section's name.
-* settings.conf: everything else. [general] settings, [agent] defaults,
-  and settings per action ([triage], [work], [promote], [tune]), which may
-  override the [agent] defaults, e.g. a cheaper model for triage.
+* settings.conf: everything else, e.g. [general] settings.
 * secrets.conf: the secrets of sources (API keys, passwords), each in a
   section named for its source, and merged into it. Keep this file private.
 
@@ -123,17 +121,6 @@ class Config:
         Get the named settings section, or an empty one if there is none.
         """
         return self.settings.get(name, {})
-
-    def action(self, name: str) -> dict[str, str]:
-        """
-        Get the settings for an action (e.g. triage): the general settings,
-        then the agent defaults, then the action's own settings.
-        """
-        return {
-            **self.section("general"),
-            **self.section("agent"),
-            **self.section(name),
-        }
 
 
 def migrate(config_dir: Path = CONFIG_DIR) -> None:
