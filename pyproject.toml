@@ -40,6 +40,22 @@ dev = [
 [project.scripts]
 mq = "monoqueue.cli:main"
 
+[project.entry-points."monoqueue.plugins"]
+agent = "monoqueue.agent.plugin:AgentPlugin"
+
+[project.entry-points."monoqueue.sources"]
+bookmarks = "monoqueue.sources.firefox:update"
+caldav = "monoqueue.sources.caldav:update"
+discourse = "monoqueue.sources.discourse:update"
+github = "monoqueue.sources.github:update"
+imap = "monoqueue.sources.imap:update"
+notifications = "monoqueue.sources.notifications:update"
+scijava-team = "monoqueue.sources.scijava:update"
+tabs = "monoqueue.sources.firefox:update_tabs"
+# Old names, from monoqueue 1.x.
+firefox = "monoqueue.sources.firefox:update"
+scijava = "monoqueue.sources.scijava:update"
+
 [project.urls]
 homepage = "https://github.com/ctrueden/monoqueue"
 documentation = "https://github.com/ctrueden/monoqueue/blob/main/README.md"

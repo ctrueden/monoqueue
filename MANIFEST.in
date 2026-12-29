@@ -7,6 +7,7 @@ include pyproject.toml
 
 # Directory inclusion
 graft src
+graft docs
 graft tests
 graft bin
 

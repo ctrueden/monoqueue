@@ -18,11 +18,11 @@ import re
 import subprocess
 import sys
 import webbrowser
-from pathlib import Path
 
-from . import Monoqueue, agent, time
-from .agent import promote
-from .config import migrate
+from . import Monoqueue, time
+from .config import Config
+from .log import log
+from .plugins import Action, Plugin, load_plugins
 
 # A nice curses tutorial can be found at:
 # https://docs.python.org/3/howto/curses.html#curses-howto
@@ -51,9 +51,55 @@ K_CTRL_F = (6,)
 K_CTRL_U = (21,)
 
 
+# Keys that plugins cannot take over.
+BUILTIN_KEYS = "oOnNpPqQjJkKG123456789"
+
+
+def bind(plugins: list[Plugin]) -> tuple[dict[str, Action], list[str]]:
+    """
+    Assign keys to the actions of plugins. Built-in keys take precedence,
+    then those of earlier plugins.
+
+    :return:
+        Tuple of (actions by key, labels of each plugin's actions).
+    """
+    keys = {}
+    labels = []
+    for plugin in plugins:
+        shown = []
+        try:
+            actions = plugin.actions()
+        except Exception as e:  # noqa: BLE001 - keep running without them
+            log.warning("No actions from %s: %s", type(plugin).__name__, e)
+            continue
+        for action in actions:
+            free = [k for k in action.keys if k not in BUILTIN_KEYS and k not in keys]
+            if len(free) < len(action.keys):
+                log.warning(
+                    "Keys already in use, so not available to %s: %s",
+                    type(plugin).__name__,
+                    " ".join(k for k in action.keys if k not in free),
+                )
+            keys.update(dict.fromkeys(free, action))
+            if free and action.label:
+                shown.append(action.label)
+        if shown:
+            labels.append(" ".join(shown))
+    return keys, labels
+
+
 class UI:
-    def __init__(self, stdscr):
-        self.mq = Monoqueue()
+    """
+    The user interface. To plugins, it is a monoqueue.plugins.Context.
+    """
+
+    def __init__(self, stdscr, config=None, plugins=()):
+        self.mq = Monoqueue(config)
+        self.plugins = plugins
+        self.keys, labels = bind(plugins)
+        self.options = " | ".join(
+            ["(O)pen (N)ext (P)rev", "Defer (1)(2)(3)...", *labels, "(Q)uit"]
+        )
         self.mq.load()
         self.metadata_mtime = _mtime(self.mq.metadata_path)
         self.rules_mtime = _mtime(self.mq.config.rules_path)
@@ -111,9 +157,7 @@ class UI:
         self.draw_divider(row := row + 1)
         self.write(f"Action item {self.index + 1} of {self.count}", (row := row + 1), 0)
         self.write("", (row := row + 1), 0)
-        self.draw_option_line(
-            "(O)pen (N)ext (P)rev | Defer (1)(2)(3)... | (T)riage (A)gent (I)ssue (R)ules | (Q)uit"
-        )
+        self.draw_option_line(self.options)
         prompt_row = (row := row + 1)
         self.draw_divider(row := row + 1)
 
@@ -136,16 +180,10 @@ class UI:
         for rule in impact.rules:
             self.write(f"* {rule}", (r_row := r_row + 1), r_col, c=C_SCORE)
 
-        # Triage, links, and notes, if any
+        # Notes, if any
         row = max(l_row, r_row)
         metadata = self.mq.metadata(self.url)
-        notes = []
-        triaged = metadata.get("triage")
-        if triaged:
-            notes.append(
-                f"Size {triaged['size']} ({agent.SIZES.get(triaged['size'], '?')}); "
-                f"next action ({triaged['actor']}): {triaged['next_action']}"
-            )
+        notes = self.plugin_notes()
         if metadata.get("note"):
             notes.append(f"Note: {metadata['note']}")
         if metadata.get("links"):
@@ -172,6 +210,15 @@ class UI:
 
         # Cursor prompt
         self.write("> ", prompt_row, 0)
+
+    def plugin_notes(self):
+        notes = []
+        for plugin in self.plugins:
+            try:
+                notes += plugin.notes(self.mq, self.url)
+            except Exception as e:  # noqa: BLE001 - show the item regardless
+                notes.append(f"{type(plugin).__name__} failed: {e}")
+        return notes
 
     def draw_option_line(self, s):
         option = False
@@ -272,16 +319,6 @@ class UI:
             self.jump(self.index - 1)
         elif key in "qQ":
             self.quit()
-        elif key in "tT":
-            self.triage()
-        elif key == "a":
-            self.work()
-        elif key == "A":
-            self.work(edit=True)
-        elif key in "iI":
-            self.promote()
-        elif key in "rR":
-            self.tune()
         elif key in "123456789":
             self.defer(ord(key) - ord("0"))
         elif key in "jJ" or code == K_DN:
@@ -296,6 +333,11 @@ class UI:
             self.scroll(-(2**30))
         elif key == "G" or code == K_END:
             self.scroll(2**30)
+        elif key in self.keys:
+            try:
+                self.keys[key].run(self)
+            except Exception as e:  # noqa: BLE001 - keep the queue open
+                self.show(f"Failed: {e}")
         return True
 
     def open(self):
@@ -313,49 +355,22 @@ class UI:
         sys.stdout.flush()
         self.message = "Copied URL to clipboard"
 
-    def triage(self):
+    def show(self, message):
         """
-        Triage the item in the background; the result appears once done.
+        Show a short message, until the next key press.
         """
-        log_path = Path("~/.cache/monoqueue/agent.log").expanduser()
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(log_path, "a") as log_file:
-            subprocess.Popen(
-                [sys.executable, "-m", "monoqueue", "triage", self.url],
-                stdin=subprocess.DEVNULL,
-                stdout=log_file,
-                stderr=log_file,
-                start_new_session=True,
-            )
-        self.message = "Triaging in the background; the result will appear here"
+        self.message = message
 
-    def work(self, edit=False):
+    def jump_to(self, url):
         """
-        Work on the item with an agent.
+        Make the given item current, if it is active; or else stay put.
+        """
+        urls = self.mq.urls()
+        self.jump(urls.index(url) if url in urls else self.index)
 
-        :param edit:
-            Whether to edit the agent's prompt first.
+    def run(self, args, cwd=None, name="mq"):
         """
-        args, cwd = agent.work_command(
-            self.mq, self.url, agent.settings(self.mq.config, "work")
-        )
-        if edit:
-            args = agent.edit_first(args)
-        self.run_agent(args, cwd, "agent")
-
-    def tune(self):
-        """
-        Adjust the rules with an agent, after saying in an editor what is
-        wrong with the item's priority. The queue picks up rule changes.
-        """
-        args, cwd = agent.tune_command(
-            self.mq, self.url, agent.settings(self.mq.config, "tune")
-        )
-        self.run_agent(agent.edit_first(args), cwd, "rules")
-
-    def run_agent(self, args, cwd, name):
-        """
-        Run an interactive agent in a new tmux window, if in tmux, so that
+        Run an interactive program in a new tmux window, if in tmux, so that
         the queue remains at hand; or else in this terminal.
         """
         if os.environ.get("TMUX"):
@@ -368,37 +383,10 @@ class UI:
                 if os.environ.get(var):
                     window += ["-e", f"{var}={os.environ[var]}"]
             subprocess.run(window + args, check=False)
-            self.message = "Opened an agent in a new tmux window"
+            self.message = f"Opened a new tmux window: {name}"
             return
         with self.suspended():
             subprocess.run(args, cwd=cwd, check=False)
-
-    def promote(self):
-        """
-        Promote the item to a GitHub issue, on the terminal, since that
-        involves reading and perhaps editing the drafted issue.
-        """
-        try:
-            promote.check_promotable(self.mq, self.url)
-        except ValueError as e:
-            self.message = f"Cannot promote: {e}"
-            return
-        with self.suspended():
-            print(f"{self.url}\n{self.mq.title(self.url)}\n")
-            try:
-                why = input("Why do you care about this? (optional) ").strip()
-                issue_url = promote.interact(self.mq, self.url, why)
-            except (Exception, KeyboardInterrupt) as e:  # noqa: BLE001
-                issue_url = None
-                print(f"\nNot promoted: {e}")
-            self.mq.save_metadata()
-            input("\nPress Enter to return to the queue...")
-        if issue_url:
-            self.jump(
-                self.mq.urls().index(issue_url)
-                if issue_url in self.mq.urls()
-                else self.index
-            )
 
     @contextlib.contextmanager
     def suspended(self):
@@ -431,9 +419,7 @@ class UI:
             self.message = f"Cannot reload rules: {e}"
             return True
         self.message = "Reloaded the rules"
-        self.jump(
-            self.mq.urls().index(self.url) if self.url in self.mq.urls() else self.index
-        )
+        self.jump_to(self.url)
         return True
 
     def check_metadata(self):
@@ -507,10 +493,10 @@ def _has_display():
 
 
 def main(*args):
-    # Note: Loading the config would do this too, but any message about it
-    # would be lost once curses controls the screen.
-    migrate()
-    curses.wrapper(lambda stdscr: UI(stdscr).loop())
+    # Note: Load these first, since curses would hide any warnings about them.
+    config = Config.load()
+    plugins = load_plugins(config)
+    curses.wrapper(lambda stdscr: UI(stdscr, config, plugins).loop())
 
 
 if __name__ == "__main__":

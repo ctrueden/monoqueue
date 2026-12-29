@@ -11,7 +11,12 @@ Routines to hand action items to an AI agent (Claude Code, by default):
 to triage them, estimating their size and next action; to draft GitHub
 issues promoting them; and to work on them interactively.
 
-Configure in settings.conf (see monoqueue.config):
+All of this is off unless enabled in settings.conf; see agent/plugin.py.
+
+Configure there too (see monoqueue.config):
+
+    [plugins]
+    enable = agent
 
     [general]
     about = I maintain ...        # About you, to give agents context.

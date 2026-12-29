@@ -25,28 +25,7 @@ from .config import Config, read_config  # noqa: F401
 from .lock import lock, write_json
 from .log import log
 from .parse import evaluate
-from .sources import (
-    caldav,
-    discourse,
-    firefox,
-    github,
-    imap,
-    notifications,
-    scijava,
-)
-
-HANDLERS = {
-    "caldav": caldav.update,
-    "discourse": discourse.update,
-    "bookmarks": firefox.update,
-    "firefox": firefox.update,  # The old name of bookmarks.
-    "github": github.update,
-    "imap": imap.update,
-    "notifications": notifications.update,
-    "scijava": scijava.update,  # The old name of scijava-team.
-    "scijava-team": scijava.update,
-    "tabs": firefox.update_tabs,
-}
+from .plugins import source_handler
 
 
 def merge_item(item: dict[str, Any], data: dict[str, Any]) -> None:
@@ -379,10 +358,8 @@ class Monoqueue:
         status = self._load(status_path)
         now = time.string(int(time.now().timestamp()))
         try:
-            if handler not in HANDLERS:
-                raise ValueError(f"Unsupported source type: {handler}")
             source = Source(self, section)
-            HANDLERS[handler](source, config)
+            source_handler(handler)(source, config)
         except Exception as e:  # noqa: BLE001 - one failing source must not stop the rest
             log.error("Source %s failed: %s", section, e)
             if status.get("ok", True):

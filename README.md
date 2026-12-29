@@ -63,7 +63,7 @@ Monoqueue reads four files in `~/.config/monoqueue/`:
 
 * `rules.conf`: the [rules](#rules) scoring your action items.
 * `sources.conf`: the [sources](#sources) of your action items.
-* `settings.conf`: everything else, e.g. for [agents](#agents).
+* `settings.conf`: everything else, e.g. which [plugins](#plugins) to enable.
 * `secrets.conf`: your sources' API keys and passwords, so keep it private.
 
 All but `secrets.conf` hold no secrets, so you can share them, e.g. among
@@ -171,7 +171,7 @@ comments = (5 if issue/comments > 20 else issue/comments / 4) -> +X: comments
 Rules run in file order, each adding to (or subtracting from, multiplying,
 or dividing) a score that starts at 1; subtracting and dividing never go
 below 1. Besides an item's data, rules can see its metadata as
-`meta`, e.g. `meta/triage/size` from [triage](#agents).
+`meta`, e.g. `meta/note` or `meta/links`.
 
 To figure out your rules, first set up your [sources](#sources), then run `mq up`,
 then browse your monoqueue data in `~/.local/share/monoqueue/items.json` while
@@ -180,7 +180,8 @@ studying the rules above for inspiration. You can do it, I believe in you! <3
 ### Sources
 
 Each section of `sources.conf` declares a source, of the kind its
-`handler` names, which defaults to the section's name.
+`handler` names, which defaults to the section's name. Other packages can
+provide [more kinds](docs/plugins.md#sources).
 
 #### Firefox bookmarks
 
@@ -415,79 +416,23 @@ Command          | Description
 `mq ls`          | List action items in plaintext.
 `mq ls --html`   | List action items as an HTML report.
 `mq info <url>`  | Show detailed info about an action item.
-`mq triage <url>...` | Have an agent estimate items' size and next action.
-`mq promote <url>` | Create a GitHub issue for an item, and link the item into it.
 `mq link <url> <target>` | Link an item into another, e.g. a tab into an existing issue.
-`mq tune <url> [--edit]` | Adjust the rules with an agent, from a misprioritized item.
 
-In `mq ui`, press `T` to triage the current item in the background, `A` to
-work on it with an agent (`Shift+A` to edit the agent's prompt first), `R` to
-adjust the rules when it seems misprioritized, and `I` to promote it to a GitHub issue.
+### Plugins
 
-### Agents
-
-Triage asks an agent ([Claude Code](https://claude.com/claude-code), by
-default) to summarize an item, estimate its size (XS to XL), and name its
-next action and who must take it: you, an agent, or others, on whom you
-are then waiting. The agent may look closer at the item (e.g. read an
-issue's comments) but not change anything. Results are kept in the item's
-metadata, for rules such as:
+Plugins add commands to `mq` and keys to `mq ui`, and support more kinds of
+sources. Installing a package that provides one only makes it available: a
+plugin does nothing until you enable it in `settings.conf`, and a kind of
+source until `sources.conf` uses it.
 
 ```ini
-quick-win = meta/triage/size in ("XS", "S")  -> +5: quick win
-waiting   = meta/triage/actor == "others"    -> /4: waiting on others
+[plugins]
+enable = agent
 ```
 
-Working on an item with an agent opens an interactive agent session about
-it, in a new tmux window (when in tmux), within the local clone of the
-item's GitHub repository, if any. The agent looks into the item and
-proposes a plan before changing anything.
-
-Promoting an item has an agent draft a GitHub issue for it, including why
-you care (if you say), which you can then edit before creating it, or not.
-The item is then linked into the new issue: they remain one action item, at
-the issue's URL, keeping the original's data (tabs, due date, and so on).
-
-Tuning the rules starts from an item that seems misprioritized: you say
-in your editor what is wrong with its priority, and why, and then an agent
-(in a new tmux window, when in tmux) reads your rules, the item's data and
-score, and proposes a change, explaining its effect on the queue, before
-editing `rules.conf`. `mq ui` picks up rule changes as soon as they are
-saved. Keeping `rules.conf` under version control makes changes easy to
-review and undo.
-
-Agents are configured in `settings.conf`:
-
-```ini
-[general]
-about = I maintain open source software, and use monoqueue to prioritize
-  my action items, which come from GitHub, forums, browser tabs, and more.
-
-[agent]
-model = sonnet
-
-[triage]
-model = haiku
-```
-
-In `[general]`:
-- `about`: a few sentences about you and your work, giving agents context.
-- `code_dir`: where clones of GitHub repositories live, as
-  `<code_dir>/<owner>/<repo>` (default `~/code`).
-
-In `[agent]`, defaults for all agents, which a section per action
-(`[triage]`, `[work]`, `[promote]`, `[tune]`) may override:
-- `command`: the agent command (default `claude`). It must accept Claude
-  Code's options, and uses whatever account that command is logged in with.
-- `model`: the model to use (default `sonnet`).
-- `args`: extra arguments for interactive agents (work, tune) only, e.g.
-  `--dangerously-skip-permissions`; triage and drafting always run with
-  read-only tools.
-- `timeout`: seconds to wait for triage and drafting (default 600).
-
-And in `[promote]`:
-- `repo`: where to create issues for items not clearly belonging to a
-  particular repository, e.g. a public `tasks` repository of your own.
+Monoqueue comes with one plugin, off by default: [agent](docs/agent.md), for
+handing action items to an AI agent. To write your own, see
+[Writing plugins](docs/plugins.md).
 
 ### Over ssh
 

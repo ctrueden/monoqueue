@@ -10,13 +10,13 @@
 The monoqueue command line tool.
 """
 
-import subprocess
 import sys
 from pprint import pprint
 
-from . import Monoqueue, agent, tui
-from .agent import promote
+from . import Monoqueue
+from .config import Config
 from .log import log, setup_logging
+from .plugins import Command, available, load_plugins
 
 
 def cmd_info(*args):
@@ -72,54 +72,6 @@ def cmd_ls(*args):
     return 0
 
 
-def cmd_triage(*args):
-    if len(args) == 0:
-        log.error("Please specify the URLs of action items to triage.")
-        return 3
-
-    mq = Monoqueue()
-    mq.load()
-    for url in args:
-        url = mq.normalize(url)
-        if mq.item(url) is None:
-            log.warning("Not in the queue: %s", url)
-        log.info("Triaging %s...", url)
-        try:
-            result = agent.triage(mq, url, agent.settings(mq.config, "triage"))
-        except Exception as e:  # noqa: BLE001 - report and move on to the next URL
-            log.error("Cannot triage %s: %s", url, e)
-            continue
-        print(
-            f"{url}\n  {result['size']}, {result['actor']}: {result['next_action']}\n  {result['summary']}"
-        )
-        mq.save_metadata()
-    return 0
-
-
-def cmd_promote(*args):
-    args = list(args)
-    options = {}
-    for flag in ("--repo", "--why"):
-        if flag in args:
-            i = args.index(flag)
-            options[flag] = args[i + 1]
-            del args[i : i + 2]
-    yes = "--yes" in args
-    if yes:
-        args.remove("--yes")
-    if len(args) != 1:
-        log.error("Usage: mq promote <url> [--repo owner/name] [--why text] [--yes]")
-        return 3
-
-    mq = Monoqueue()
-    mq.load()
-    issue_url = promote.interact(
-        mq, args[0], options.get("--why", ""), options.get("--repo"), yes
-    )
-    mq.save_metadata()
-    return 0 if issue_url else 1
-
-
 def cmd_link(*args):
     if len(args) != 2:
         log.error("Usage: mq link <url> <target-url>")
@@ -132,25 +84,10 @@ def cmd_link(*args):
     return 0
 
 
-def cmd_tune(*args):
-    args = list(args)
-    edit = "--edit" in args
-    if edit:
-        args.remove("--edit")
-    if len(args) != 1:
-        log.error("Usage: mq tune <url> [--edit]")
-        return 3
-
-    mq = Monoqueue()
-    mq.load()
-    url = mq.normalize(args[0])
-    command, cwd = agent.tune_command(mq, url, agent.settings(mq.config, "tune"))
-    if edit:
-        command = agent.edit_first(command)
-    return subprocess.run(command, cwd=cwd, check=False).returncode
-
-
 def cmd_ui(*args):
+    # Note: Imported only when used, since curses is not available everywhere.
+    from . import tui
+
     tui.main(*args)
     return 0
 
@@ -180,49 +117,73 @@ def cmd_up(*args):
     return 0
 
 
+COMMANDS = {
+    "info": Command(lambda args: cmd_info(*args), "show details of action items"),
+    "link": Command(
+        lambda args: cmd_link(*args),
+        "link an item into another, e.g. a tab into an issue",
+    ),
+    "ls": Command(lambda args: cmd_ls(*args), "list action items by impact score"),
+    "ui": Command(lambda args: cmd_ui(*args), "launch the interactive user interface"),
+    "up": Command(
+        lambda args: cmd_up(*args), "update the queue from all sources, or those given"
+    ),
+}
+
+
+def plugin_commands(config: Config) -> dict[str, Command]:
+    """
+    Get the commands of enabled plugins. Built-in commands take precedence,
+    then those of earlier plugins.
+    """
+    commands = {}
+    for plugin in load_plugins(config):
+        try:
+            provided = plugin.commands()
+        except Exception as e:  # noqa: BLE001 - keep running without them
+            log.warning("No commands from %s: %s", type(plugin).__name__, e)
+            continue
+        for name, command in provided.items():
+            if name in COMMANDS or name in commands:
+                log.warning(
+                    "Command already in use, so not available to %s: %s",
+                    type(plugin).__name__,
+                    name,
+                )
+            else:
+                commands[name] = command
+    return commands
+
+
+def usage() -> str:
+    commands = COMMANDS | plugin_commands(Config.load())
+    w = max(map(len, commands))
+    lines = [f"  {name:<{w}}  {c.help}" for name, c in sorted(commands.items())]
+    return "\n".join(["Usage: mq <command> [<args>]", "", "Commands:", *lines, ""])
+
+
 def main():
     setup_logging()
 
-    usage = """
-Usage: mq <command> [<args>]
-
-Valid commands:
-   info - show detailed info about action items
-   link - link an action item into another (e.g. a tab into an issue)
-     ls - list action items by impact score
-promote - create a GitHub issue for an action item, and link it in
- triage - have an agent estimate action items' size and next action
-   tune - adjust the rules with an agent, from a misprioritized item
-     ui - launch the interactive monoqueue user interface
-     up - update action item data from linked sources (all, or those given);
-          waits up to 600 seconds for another update to finish (--wait N)
-"""
-
     args = sys.argv[1:]
-    if len(args) == 0:
-        sys.stderr.write(usage)
+    if not args:
+        sys.stderr.write(usage())
         return 1
 
-    command = args[0]
-    args = args[1:]
+    name, *args = args
+    if name in ("-h", "--help", "help"):
+        sys.stdout.write(usage())
+        return 0
 
-    if command == "info":
-        return cmd_info(*args)
-    if command == "link":
-        return cmd_link(*args)
-    if command == "ls":
-        return cmd_ls(*args)
-    if command == "promote":
-        return cmd_promote(*args)
-    if command == "triage":
-        return cmd_triage(*args)
-    if command == "tune":
-        return cmd_tune(*args)
-    if command == "ui":
-        return cmd_ui(*args)
-    if command == "up":
-        return cmd_up(*args)
-
-    log.error("Invalid subcommand: %s", command)
-    sys.stderr.write(usage)
-    return 250
+    # Note: Plugins are loaded only if needed, so a bad one cannot stop mq up.
+    command = COMMANDS.get(name) or plugin_commands(Config.load()).get(name)
+    if command is None:
+        log.error("Invalid command: %s", name)
+        if name in available():
+            log.error(
+                "There is a plugin of that name. To enable it, add it to "
+                "'enable' in the [plugins] section of settings.conf."
+            )
+        sys.stderr.write(usage())
+        return 250
+    return command.run(args) or 0

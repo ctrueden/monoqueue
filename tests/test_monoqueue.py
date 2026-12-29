@@ -15,9 +15,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from monoqueue import HANDLERS, Monoqueue, cli, read_config, time
+from monoqueue import Monoqueue, cli, read_config, time
 from monoqueue.config import Config
 from monoqueue.lock import lock
+from monoqueue.plugins import source_handler
 
 
 def _mq(**sections):
@@ -186,8 +187,11 @@ class TestUpdate(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.fail_alpha = False
-        handlers = dict(HANDLERS, alpha=self._alpha, beta=self._beta, gamma=self._gamma)
-        patch = mock.patch.dict(HANDLERS, handlers)
+        handlers = {"alpha": self._alpha, "beta": self._beta, "gamma": self._gamma}
+        patch = mock.patch(
+            "monoqueue.source_handler",
+            side_effect=lambda name: handlers.get(name) or source_handler(name),
+        )
         patch.start()
         self.addCleanup(patch.stop)
 

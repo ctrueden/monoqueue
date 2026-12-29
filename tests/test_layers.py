@@ -21,12 +21,13 @@ ROOT = Path(monoqueue.__file__).parent
 # Everything not listed here is the core.
 LAYERS = ("sources", "agent", "cli", "tui", "__main__")
 
+# NB: Sources and the agent plugin are reached only via entry points.
 ALLOWED = {
-    "core": {"sources"},
+    "core": set(),
     "sources": {"core"},
     "agent": {"core"},
-    "tui": {"core", "agent"},
-    "cli": {"core", "agent", "tui"},
+    "tui": {"core"},
+    "cli": {"core", "tui"},
     "__main__": {"cli"},
 }
 
