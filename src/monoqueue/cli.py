@@ -14,7 +14,8 @@ import subprocess
 import sys
 from pprint import pprint
 
-from . import Monoqueue, agent, promote, ui
+from . import Monoqueue, agent, tui
+from .agent import promote
 from .lock import lock
 from .log import log, setup_logging
 
@@ -174,7 +175,7 @@ def cmd_tune(*args):
 
 
 def cmd_ui(*args):
-    ui.main(*args)
+    tui.main(*args)
     return 0
 
 

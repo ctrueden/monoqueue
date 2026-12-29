@@ -3,7 +3,7 @@
 # See the UNLICENSE file for details.
 #
 # ------------------------------------------------------------------------
-# ui.py
+# tui.py
 # ------------------------------------------------------------------------
 
 """
@@ -20,7 +20,8 @@ import sys
 import webbrowser
 from pathlib import Path
 
-from . import Monoqueue, agent, promote, time
+from . import Monoqueue, agent, time
+from .agent import promote
 from .config import migrate
 
 # A nice curses tutorial can be found at:

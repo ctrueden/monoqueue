@@ -3,7 +3,7 @@
 # See the UNLICENSE file for details.
 #
 # ------------------------------------------------------------------------
-# discourse.py
+# sources/discourse.py
 # ------------------------------------------------------------------------
 
 """
@@ -27,7 +27,7 @@ import time
 
 import requests
 
-from .log import log
+from ..log import log
 
 
 def update(mq, config):

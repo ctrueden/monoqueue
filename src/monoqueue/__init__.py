@@ -19,7 +19,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import (
+from . import time, urls
+from .config import Config, read_config  # noqa: F401
+from .lock import lock, write_json
+from .log import log
+from .parse import evaluate
+from .sources import (
     caldav,
     discourse,
     firefox,
@@ -27,13 +32,7 @@ from . import (
     imap,
     notifications,
     scijava,
-    time,
-    urls,
 )
-from .config import Config, read_config  # noqa: F401
-from .lock import lock, write_json
-from .log import log
-from .parse import evaluate
 
 HANDLERS = {
     "caldav": caldav.update,

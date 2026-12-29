@@ -3,7 +3,7 @@
 # See the UNLICENSE file for details.
 #
 # ------------------------------------------------------------------------
-# imap.py
+# sources/imap.py
 # ------------------------------------------------------------------------
 
 """
@@ -46,9 +46,9 @@ from collections import Counter
 from typing import Any
 from urllib.parse import quote
 
-from . import time
-from .caldav import _verify
-from .log import log
+from .. import time
+from ..log import log
+from ._tls import tls_verify
 
 # Fetch at most this much of each message: enough for its headers and text.
 _MAX_BYTES = 65536
@@ -104,7 +104,7 @@ def connect(config):
 
     host = config.get("host", "localhost")
     mode = config.get("ssl", "true").lower()
-    verify = _verify(config.get("verify", "true"))
+    verify = tls_verify(config.get("verify", "true"))
     context = ssl.create_default_context(
         cafile=verify if isinstance(verify, str) and not verify.endswith("/") else None,
         capath=verify if isinstance(verify, str) and verify.endswith("/") else None,

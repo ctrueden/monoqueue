@@ -15,8 +15,9 @@ from unittest import mock
 
 import lz4.block
 
-from monoqueue import Monoqueue, firefox
+from monoqueue import Monoqueue
 from monoqueue.config import Config
+from monoqueue.sources import firefox
 
 ISSUE = "https://github.com/scijava/pombast/issues/7"
 POST = "https://forum.image.sc/t/biaflows-online-token-error/76067/4"
@@ -87,7 +88,8 @@ class TestTabs(unittest.TestCase):
                 firefox, "_PROFILE_PARENTS", [str(self.root / "firefox")]
             ),
             mock.patch(
-                "monoqueue.firefox.socket.gethostname", return_value="laforge.local"
+                "monoqueue.sources.firefox.socket.gethostname",
+                return_value="laforge.local",
             ),
         ]
         for p in patches:

@@ -9,8 +9,9 @@
 import unittest
 from unittest import mock
 
-from monoqueue import Monoqueue, scijava, time
+from monoqueue import Monoqueue, time
 from monoqueue.config import Config
+from monoqueue.sources import scijava
 
 PR = "https://github.com/scifio/scifio/pull/523"
 ISSUE = "https://github.com/scifio/scifio/issues/1"
@@ -61,7 +62,7 @@ def _team(generated):
 def _update(mq, team, **config):
     response = mock.Mock()
     response.json.return_value = team
-    with mock.patch("monoqueue.scijava.requests.get", return_value=response):
+    with mock.patch("monoqueue.sources.scijava.requests.get", return_value=response):
         scijava.update(mq, {"dev_id": "ctrueden", **config})
 
 

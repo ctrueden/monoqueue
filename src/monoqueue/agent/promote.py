@@ -3,7 +3,7 @@
 # See the UNLICENSE file for details.
 #
 # ------------------------------------------------------------------------
-# promote.py
+# agent/promote.py
 # ------------------------------------------------------------------------
 
 """
@@ -27,8 +27,8 @@ import subprocess
 import tempfile
 from typing import Any
 
-from . import agent
-from .log import log
+from .. import agent
+from ..log import log
 
 
 def candidate_repos(mq, url: str, config: dict[str, str] | None = None) -> list[str]:

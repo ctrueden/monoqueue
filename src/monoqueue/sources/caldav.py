@@ -3,7 +3,7 @@
 # See the UNLICENSE file for details.
 #
 # ------------------------------------------------------------------------
-# caldav.py
+# sources/caldav.py
 # ------------------------------------------------------------------------
 
 """
@@ -22,14 +22,14 @@ Each open task becomes an action item, with fields for use in rules:
 import datetime
 import re
 import xml.etree.ElementTree as ET
-from pathlib import Path
 from urllib.parse import urljoin
 
 import icalendar
 import requests
 
-from . import time
-from .log import log
+from .. import time
+from ..log import log
+from ._tls import tls_verify
 
 _NS = {"d": "DAV:", "c": "urn:ietf:params:xml:ns:caldav"}
 
@@ -66,7 +66,7 @@ def update(mq, config):
         url=config["url"],
         username=config.get("username"),
         password=config.get("password"),
-        verify=_verify(config.get("verify", "true")),
+        verify=tls_verify(config.get("verify", "true")),
     )
     lists = {
         name.strip() for name in config.get("lists", "").split(",") if name.strip()
@@ -166,18 +166,6 @@ def _timestamp(component, name):
         value = datetime.datetime.combine(value, datetime.time(23, 59, 59))
     # NB: Floating (naive) times are taken to be UTC.
     return time.string(value)
-
-
-def _verify(value):
-    if value.lower() in ("false", "no", "off", "0"):
-        return False
-    if value.lower() in ("true", "yes", "on", "1"):
-        return True
-    if Path(value).expanduser().exists():
-        return str(Path(value).expanduser())  # A CA bundle or directory.
-    raise ValueError(
-        f"verify must be true, false, or the path of a CA bundle or directory, not: {value!r}"
-    )
 
 
 class CalDAV:

@@ -10,8 +10,9 @@ import imaplib
 import unittest
 from unittest import mock
 
-from monoqueue import Monoqueue, imap
+from monoqueue import Monoqueue
 from monoqueue.config import Config
+from monoqueue.sources import imap
 
 
 def _message(

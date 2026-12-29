@@ -3,7 +3,7 @@
 # See the UNLICENSE file for details.
 #
 # ------------------------------------------------------------------------
-# notifications.py
+# sources/notifications.py
 # ------------------------------------------------------------------------
 
 """
@@ -31,8 +31,8 @@ import re
 
 import requests
 
+from ..log import log
 from .github import gh_token
-from .log import log
 
 DEFAULT_REASONS = "mention, team_mention, review_requested, assign"
 

@@ -3,7 +3,7 @@
 # See the UNLICENSE file for details.
 #
 # ------------------------------------------------------------------------
-# firefox.py
+# sources/firefox.py
 # ------------------------------------------------------------------------
 
 """
@@ -22,8 +22,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import time
-from .log import log
+from .. import time
+from ..log import log
 
 
 def update(mq, config):

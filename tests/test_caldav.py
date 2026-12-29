@@ -10,8 +10,10 @@ import tempfile
 import unittest
 from unittest import mock
 
-from monoqueue import Monoqueue, caldav
+from monoqueue import Monoqueue
 from monoqueue.config import Config
+from monoqueue.sources import caldav
+from monoqueue.sources._tls import tls_verify
 
 BASE = "https://cloud.example.org/remote.php/dav/"
 HOME = "/remote.php/dav/calendars/curtis/"
@@ -233,12 +235,12 @@ class TestCalDAV(unittest.TestCase):
         self.assertEqual(2, len(mq.items))
 
     def test_verify(self):
-        self.assertIs(False, caldav._verify("false"))
-        self.assertIs(True, caldav._verify("true"))
+        self.assertIs(False, tls_verify("false"))
+        self.assertIs(True, tls_verify("true"))
         with tempfile.TemporaryDirectory() as d:
-            self.assertEqual(d, caldav._verify(d))
+            self.assertEqual(d, tls_verify(d))
         with self.assertRaisesRegex(ValueError, "verify must be"):
-            caldav._verify("false  # TEMP: inline comments are not comments")
+            tls_verify("false  # TEMP: inline comments are not comments")
 
 
 if __name__ == "__main__":

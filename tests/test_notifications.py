@@ -11,8 +11,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from monoqueue import Monoqueue, notifications, time
+from monoqueue import Monoqueue, time
 from monoqueue.config import Config
+from monoqueue.sources import notifications
 
 
 def _notification(reason, kind, api_url, title="Something"):

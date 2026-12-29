@@ -3,7 +3,7 @@
 # See the UNLICENSE file for details.
 #
 # ------------------------------------------------------------------------
-# agent.py
+# agent/__init__.py
 # ------------------------------------------------------------------------
 
 """
@@ -42,8 +42,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from . import time
-from .log import log
+from .. import time
+from ..log import log
 
 DEFAULT_COMMAND = "claude"
 DEFAULT_MODEL = "sonnet"

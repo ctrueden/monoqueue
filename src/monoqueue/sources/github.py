@@ -3,7 +3,7 @@
 # See the UNLICENSE file for details.
 #
 # ------------------------------------------------------------------------
-# github.py
+# sources/github.py
 # ------------------------------------------------------------------------
 
 """
@@ -19,7 +19,7 @@ from pathlib import Path
 
 import requests
 
-from .log import log
+from ..log import log
 
 _SEARCH_BASE = "https://api.github.com/search/issues"
 _DELAY = 7

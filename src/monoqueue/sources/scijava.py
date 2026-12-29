@@ -3,7 +3,7 @@
 # See the UNLICENSE file for details.
 #
 # ------------------------------------------------------------------------
-# scijava.py
+# sources/scijava.py
 # ------------------------------------------------------------------------
 
 """
@@ -26,8 +26,8 @@ for use in rules such as:
 
 import requests
 
-from . import time
-from .log import log
+from .. import time
+from ..log import log
 
 DEFAULT_URL = "https://status.scijava.org/team.json"
 DEFAULT_INCLUDE = "reviewer_prs, maintainer_releases"

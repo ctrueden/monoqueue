@@ -12,7 +12,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from monoqueue import Monoqueue, agent, promote
+from monoqueue import Monoqueue, agent
+from monoqueue.agent import promote
 from monoqueue.config import Config
 
 TAB = "https://example.com/an-article"
@@ -142,7 +143,9 @@ class TestPromote(unittest.TestCase):
         mq.put(TAB, {"title": "An article"})
         mq._score()
         result = mock.Mock(returncode=0, stdout=ISSUE + "\n")
-        with mock.patch("monoqueue.promote.subprocess.run", return_value=result) as run:
+        with mock.patch(
+            "monoqueue.agent.promote.subprocess.run", return_value=result
+        ) as run:
             url = promote.create(
                 mq, TAB, {"repo": "ctrueden/tasks", "title": "Read it", "body": "B"}
             )
