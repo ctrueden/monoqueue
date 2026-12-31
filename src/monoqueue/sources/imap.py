@@ -517,7 +517,10 @@ def _text(msg) -> str:
     """
     try:
         part = msg.get_body(preferencelist=("plain", "html"))
-        content = part.get_content() if part else ""
+        # Note: A part without headers is falsy, so compare with None.
+        if part is None:
+            return ""
+        content = part.get_content()
     except Exception:  # noqa: BLE001
         # E.g. a truncated or malformed message, or an unknown charset.
         return ""

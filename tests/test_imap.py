@@ -302,6 +302,24 @@ class TestIMAP(unittest.TestCase):
         message = imap.parse_message({"UID": "1", "BODY[]<0>": raw}, "INBOX")
         self.assertEqual("One & two\nThree", message["text"])
 
+    def test_no_readable_body(self):
+        raw = (
+            b"Subject: Scan\r\nMessage-ID: <s@x>\r\n"
+            b"Content-Type: application/pdf\r\n\r\n%PDF\r\n"
+        )
+        message = imap.parse_message({"BODY[]<0>": raw, "UID": "1"}, "INBOX")
+        self.assertEqual("Scan", message["subject"])
+        self.assertEqual("", message["text"])
+
+    def test_part_without_headers(self):
+        raw = (
+            b"Subject: Hi\r\nMessage-ID: <p@x>\r\nMIME-Version: 1.0\r\n"
+            b'Content-Type: multipart/mixed; boundary="b"\r\n\r\n'
+            b"--b\r\n\r\nHello.\r\n--b--\r\n"
+        )
+        message = imap.parse_message({"BODY[]<0>": raw, "UID": "1"}, "INBOX")
+        self.assertEqual("Hello.", message["text"])
+
 
 if __name__ == "__main__":
     unittest.main()
